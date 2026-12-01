@@ -12,6 +12,14 @@ M.mkdir(parents=True, exist_ok=True)
 os.environ["TORCH_HOME"] = str(M / "torch")
 os.environ["HF_HOME"] = str(M / "hf")
 
+import imageio_ffmpeg  # noqa: E402
+b = OUT / "bin"
+b.mkdir(exist_ok=True)
+exe = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), b / exe)
+(b / exe).chmod((b / exe).stat().st_mode | stat.S_IEXEC)
+os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")   # audio-separator checks for ffmpeg
+
 from demucs.pretrained import get_model  # noqa: E402
 get_model("htdemucs")
 get_model("htdemucs_6s")
@@ -21,10 +29,4 @@ from faster_whisper import WhisperModel  # noqa: E402
 WhisperModel("small", device="cpu", compute_type="int8", download_root=str(M / "whisper"))
 shutil.rmtree(M / "hf", ignore_errors=True)
 
-import imageio_ffmpeg  # noqa: E402
-b = OUT / "bin"
-b.mkdir(exist_ok=True)
-exe = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
-shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), b / exe)
-(b / exe).chmod((b / exe).stat().st_mode | stat.S_IEXEC)
 print("models + ffmpeg ready:", sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) // 2**20, "MB")
