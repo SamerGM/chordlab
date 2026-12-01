@@ -46,6 +46,8 @@ jobs:
           python -m pip install -U pip wheel setuptools
           if [ "$RUNNER_OS" = "Windows" ]; then EXTRA="--extra-index-url https://download.pytorch.org/whl/cpu"; fi
           grep -vE "^(pytest|httpx)" backend/requirements.txt > req.txt
+          # audio-separator >=0.47 wants torch>=2.13 on Apple Silicon; 0.45 has the same API and works with torch 2.8
+          if [ "$RUNNER_OS" = "macOS" ]; then sed -i '' 's/audio-separator\[cpu\]==0.49.1/audio-separator[cpu]==0.45.0/' req.txt; fi
           pip install $EXTRA -r req.txt
           pip install --no-deps basic-pitch==0.4.0
           pip install cython
