@@ -182,7 +182,7 @@ async function lyricsJob(id: string, pcm22: Float32Array | null, language?: stri
   // our own ~28 s windows cut at quiet points (the library's chunk_length_s mode breaks word timestamps)
   const chunks: { text: string; timestamp: [number, number] }[] = []
   let fullText = ''
-  const opts: any = { return_timestamps: 'word', task: 'transcribe', ...(language && language !== 'auto' ? { language } : {}) }
+  const opts: any = { return_timestamps: 'word', task: 'transcribe', no_repeat_ngram_size: 4, repetition_penalty: 1.1, ...(language && language !== 'auto' ? { language } : {}) }
   const wins = splitQuiet(pcm16, 16000, 28, 4)
   for (let i = 0; i < wins.length; i++) {
     const [a, b] = wins[i]
