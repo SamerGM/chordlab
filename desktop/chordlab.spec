@@ -32,7 +32,7 @@ hidden += ["uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto
            "uvicorn.lifespan.on", "tkinter", "huey.consumer", "multipart", "python_multipart"]
 
 a = Analysis([str(ROOT / "desktop" / "launcher.py")], pathex=[str(ROOT / "backend")], binaries=binaries, datas=datas,
-             hiddenimports=hidden, excludes=["tensorflow", "triton", "nvidia", "matplotlib", "IPython", "jupyter", "pytest", "torch.utils.tensorboard",
+             hiddenimports=hidden, excludes=["tensorflow", "triton", "nvidia", "Cython", "pyximport", "matplotlib", "IPython", "jupyter", "pytest", "torch.utils.tensorboard",
                                              "coremltools", "tflite_runtime"],
              noarchive=False)
 pyz = PYZ(a.pure)
