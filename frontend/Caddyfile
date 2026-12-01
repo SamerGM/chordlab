@@ -1,0 +1,20 @@
+{$CHORDLAB_DOMAIN::80} {
+	encode zstd gzip
+	request_body {
+		max_size 600MB
+	}
+	handle /api/* {
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 30m
+				write_timeout 30m
+			}
+		}
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		header /sw.js Cache-Control "no-cache"
+		file_server
+	}
+}

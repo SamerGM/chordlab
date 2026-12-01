@@ -1,0 +1,47 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run build:android
+      - name: Build signed APK
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk ChordLab-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChordLab-apk
+          path: frontend/ChordLab-${{ github.run_number }}.apk
+      - name: Publish as a GitHub release (download straight to your phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: ChordLab Android build ${{ github.run_number }}
+          files: frontend/ChordLab-${{ github.run_number }}.apk
+          prerelease: true
