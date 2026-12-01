@@ -18,3 +18,7 @@ frontend/public/ort/
 frontend/public/ort-tf/
 frontend/public/models/
 frontend/public/engine/chordlab.zip
+desktop/build/
+dist/
+build-pyi/
+dist-installer/

@@ -1,0 +1,101 @@
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", "desktop/**", "frontend/src/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-14          # Apple Silicon (PyTorch no longer ships Intel-Mac wheels)
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      CHORDLAB_VERSION: "1.2.${{ github.run_number }}"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Web app
+        working-directory: frontend
+        shell: bash
+        run: npm ci && npx vite build
+
+      - name: Python dependencies
+        shell: bash
+        run: |
+          python -m pip install -U pip wheel setuptools
+          if [ "$RUNNER_OS" = "Windows" ]; then EXTRA="--extra-index-url https://download.pytorch.org/whl/cpu"; fi
+          grep -vE "^(pytest|httpx)" backend/requirements.txt > req.txt
+          pip install $EXTRA -r req.txt
+          pip install --no-deps basic-pitch==0.4.0
+          pip install cython
+          pip install --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
+          pip install pyinstaller==6.16.0 imageio-ffmpeg pillow
+
+      - name: Cache models
+        uses: actions/cache@v4
+        with:
+          path: desktop/build/models
+          key: desktop-models-v1-${{ runner.os }}
+
+      - name: Models and ffmpeg
+        shell: bash
+        run: python desktop/fetch_models.py
+
+      - name: Smoke test the engine
+        shell: bash
+        working-directory: backend
+        run: python -c "from chordlab import api, tasks; print('ok', len(api.app.routes))"
+
+      - name: Build app
+        shell: bash
+        run: python -m PyInstaller --noconfirm --distpath dist --workpath build-pyi desktop/chordlab.spec
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop\installer.iss
+          Get-ChildItem dist-installer
+
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist-installer dmg
+          cp -R dist/ChordLab.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname ChordLab -srcfolder dmg -ov -format UDZO "dist-installer/ChordLab-${CHORDLAB_VERSION}-mac-AppleSilicon.dmg"
+          ls -la dist-installer
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-${{ github.run_number }}
+          name: ChordLab Desktop ${{ env.CHORDLAB_VERSION }}
+          prerelease: true
+          body: |
+            **Windows:** run `ChordLab-Setup-*.exe` (no admin rights needed). If SmartScreen warns, click *More info → Run anyway*.
+            **Mac (Apple Silicon):** open the `.dmg`, drag ChordLab to Applications, then right-click ChordLab → *Open* the first time (the app isn't notarised).
+            Everything runs on your computer. Tick *Let my phone connect* in the ChordLab window to use it from the phone app over Wi-Fi.
+          files: dist-installer/*

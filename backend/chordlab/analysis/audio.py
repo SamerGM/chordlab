@@ -12,7 +12,23 @@ class AudioError(RuntimeError):
     pass
 
 
+def _has_ffprobe() -> bool:
+    import shutil
+    return shutil.which("ffprobe") is not None
+
+
+def _ffmpeg_info(path: Path) -> str:
+    """`ffmpeg -i` stream report (used when ffprobe isn't bundled, e.g. the desktop app)."""
+    return subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
+
+
 def probe_duration(path: Path) -> float:
+    if not _has_ffprobe():
+        import re
+        m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", _ffmpeg_info(path))
+        if not m:
+            raise AudioError("cannot read audio duration")
+        return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
                          capture_output=True, text=True)
     try:
@@ -84,6 +100,13 @@ def rms_per_interval(y: np.ndarray, sr: int, times: list[float]) -> list[float]:
 
 def has_video(path: Path) -> str | None:
     """Return the video codec name if the file has a real video stream (not just cover art)."""
+    if not _has_ffprobe():
+        import re
+        for line in _ffmpeg_info(path).splitlines():
+            if "Video:" in line and "attached pic" not in line:
+                m = re.search(r"Video: (\w+)", line)
+                return m[1] if m else "video"
+        return None
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                           "stream=codec_name:stream_disposition=attached_pic", "-of", "json", str(path)],
                          capture_output=True, text=True)
@@ -101,8 +124,13 @@ def extract_video(src: Path, dst: Path, max_height: int = 480) -> bool:
     codec = has_video(src)
     if not codec:
         return False
-    h = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height",
-                        "-of", "csv=p=0", str(src)], capture_output=True, text=True).stdout.strip()
+    if _has_ffprobe():
+        h = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height",
+                            "-of", "csv=p=0", str(src)], capture_output=True, text=True).stdout.strip()
+    else:
+        import re
+        m = re.search(r"Video: .*?, (\d{2,5})x(\d{2,5})", _ffmpeg_info(src))
+        h = m[2] if m else ""
     height = int(h) if h.isdigit() else 0
     if codec == "h264" and 0 < height <= max_height:
         args = ["-c:v", "copy"]
