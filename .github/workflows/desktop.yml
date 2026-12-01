@@ -43,7 +43,7 @@ jobs:
       - name: Python dependencies
         shell: bash
         run: |
-          python -m pip install -U pip wheel setuptools
+          python -m pip install -U pip wheel "setuptools<75"   # PyInstaller's pkg_resources hook needs it
           if [ "$RUNNER_OS" = "Windows" ]; then EXTRA="--extra-index-url https://download.pytorch.org/whl/cpu"; fi
           grep -vE "^(pytest|httpx)" backend/requirements.txt > req.txt
           # audio-separator >=0.47 wants torch>=2.13 on Apple Silicon; 0.45 has the same API and works with torch 2.8
@@ -52,7 +52,7 @@ jobs:
           pip install --no-deps basic-pitch==0.4.0
           pip install cython
           pip install --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
-          pip install pyinstaller==6.16.0 imageio-ffmpeg pillow
+          pip install pyinstaller==6.16.0 imageio-ffmpeg pillow "setuptools<75"
 
       - name: Cache models
         uses: actions/cache@v4
