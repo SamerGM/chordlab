@@ -1,0 +1,138 @@
+package com.samer.chordlab;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.StreamingService;
+import org.schabi.newpipe.extractor.exceptions.ExtractionException;
+import org.schabi.newpipe.extractor.stream.AudioStream;
+import org.schabi.newpipe.extractor.stream.DeliveryMethod;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+/**
+ * Downloads the audio of a YouTube / SoundCloud / Bandcamp / PeerTube link (NewPipe Extractor), or any direct
+ * audio/video file link, into the app's cache so the on-device engine can analyse it. No server involved.
+ */
+@CapacitorPlugin(name = "LinkImport")
+public class LinkImportPlugin extends Plugin {
+    static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0";
+    private static boolean initialised = false;
+    private final OkHttpClient http = new OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).build();
+
+    private synchronized void init() {
+        if (!initialised) {
+            NewPipe.init(new NpDownloader(http));
+            initialised = true;
+        }
+    }
+
+    @PluginMethod
+    public void download(PluginCall call) {
+        String url = call.getString("url", "").trim();
+        if (url.isEmpty()) { call.reject("No link given"); return; }
+        new Thread(() -> {
+            try {
+                init();
+                JSObject ret;
+                StreamingService service = null;
+                try { service = NewPipe.getServiceByUrl(url); } catch (ExtractionException ignored) { }
+                if (service != null) ret = fromService(service, url);
+                else ret = direct(url, "Untitled", "");
+                call.resolve(ret);
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                call.reject("Could not download this link: " + msg);
+            }
+        }).start();
+    }
+
+    private JSObject fromService(StreamingService service, String url) throws Exception {
+        StreamInfo info = StreamInfo.getInfo(service, url);
+        AudioStream best = null;
+        for (AudioStream s : info.getAudioStreams()) {
+            if (s.getDeliveryMethod() != DeliveryMethod.PROGRESSIVE_HTTP) continue;
+            if (best == null || score(s) > score(best)) best = s;
+        }
+        if (best == null) throw new Exception("this link only offers streaming formats that can't be saved");
+        String ext = best.getFormat() != null ? "." + best.getFormat().getSuffix() : ".m4a";
+        File out = new File(getContext().getCacheDir(), "link-" + System.currentTimeMillis() + ext);
+        fetch(best.getContent(), out, url.contains("youtu"));
+        JSObject r = new JSObject();
+        r.put("path", out.getAbsolutePath());
+        r.put("title", info.getName());
+        r.put("artist", info.getUploaderName() == null ? "" : info.getUploaderName());
+        r.put("ext", ext);
+        return r;
+    }
+
+    private static int score(AudioStream s) {
+        String suf = s.getFormat() == null ? "" : s.getFormat().getSuffix().toLowerCase(Locale.ROOT);
+        int pref = suf.equals("m4a") ? 1000 : suf.equals("webm") || suf.equals("opus") ? 900 : suf.equals("mp3") ? 950 : 0;
+        return pref + Math.min(s.getAverageBitrate(), 320);
+    }
+
+    private JSObject direct(String url, String title, String artist) throws Exception {
+        String path = url.split("\\?")[0];
+        String ext = path.contains(".") ? path.substring(path.lastIndexOf('.')).toLowerCase(Locale.ROOT) : ".m4a";
+        if (ext.length() > 6) ext = ".m4a";
+        File out = new File(getContext().getCacheDir(), "link-" + System.currentTimeMillis() + ext);
+        fetch(url, out, false);
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        JSObject r = new JSObject();
+        r.put("path", out.getAbsolutePath());
+        r.put("title", name.isEmpty() ? title : name.replaceAll("\\.[A-Za-z0-9]+$", ""));
+        r.put("artist", artist);
+        r.put("ext", ext);
+        return r;
+    }
+
+    /** YouTube throttles single long requests, so its streams are fetched in ranged pieces. */
+    private void fetch(String url, File out, boolean chunked) throws Exception {
+        try (FileOutputStream fo = new FileOutputStream(out)) {
+            if (!chunked) {
+                try (Response r = http.newCall(new Request.Builder().url(url).header("User-Agent", UA).build()).execute()) {
+                    if (!r.isSuccessful() || r.body() == null) throw new Exception("HTTP " + r.code());
+                    copy(r.body().byteStream(), fo);
+                }
+                return;
+            }
+            long pos = 0, piece = 4L << 20;
+            while (true) {
+                String u = url + (url.contains("?") ? "&" : "?") + "range=" + pos + "-" + (pos + piece - 1);
+                try (Response r = http.newCall(new Request.Builder().url(u).header("User-Agent", UA).build()).execute()) {
+                    if (!r.isSuccessful() || r.body() == null) {
+                        if (pos > 0 && (r.code() == 416 || r.code() == 400)) break;
+                        throw new Exception("HTTP " + r.code());
+                    }
+                    long n = copy(r.body().byteStream(), fo);
+                    pos += n;
+                    if (n < piece) break;
+                }
+            }
+        }
+        if (out.length() < 1024) throw new Exception("empty download");
+    }
+
+    private static long copy(InputStream in, FileOutputStream fo) throws Exception {
+        byte[] buf = new byte[64 * 1024];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) > 0) { fo.write(buf, 0, n); total += n; }
+        return total;
+    }
+}

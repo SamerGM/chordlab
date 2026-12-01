@@ -10,7 +10,7 @@ async function render(el: HTMLElement, bg: string, pixelRatio = 2): Promise<HTML
 
 function b64(dataUrl: string) { return dataUrl.split(',')[1] }
 
-async function deliver(name: string, mime: string, data: Blob | string) {
+export async function deliver(name: string, mime: string, data: Blob | string) {
   const blob = typeof data === 'string' ? await (await fetch(data)).blob() : data
   if (isNative()) {
     // Android app: write to cache and open the system share sheet (WhatsApp, Drive, Files, print…)

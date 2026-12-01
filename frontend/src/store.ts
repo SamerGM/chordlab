@@ -16,6 +16,9 @@ export interface Settings {
   flatsOverride: 'auto' | 'sharps' | 'flats'
   leftHanded: boolean
   a4: number
+  engine: 'auto' | 'device' | 'server'
+  deviceLyrics: boolean
+  lyricsLanguage: 'auto' | 'ar' | 'en'
   set: (p: Partial<Omit<Settings, 'set'>>) => void
 }
 
@@ -25,7 +28,7 @@ function load(): Partial<Settings> {
 }
 
 export const useSettings = create<Settings>((set, get) => ({
-  token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440,
+  token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440, engine: 'auto', deviceLyrics: true, lyricsLanguage: 'auto',
   ...load(),
   set: (p) => {
     set(p)

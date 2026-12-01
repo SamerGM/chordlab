@@ -4,6 +4,7 @@ import { api, isNative } from './api'
 import Library from './pages/Library'
 import Setlists from './pages/Setlists'
 import SongPage from './pages/Song'
+import { bootEngine, engineStatus, onDevice } from './engine/client'
 import { LivePage, TrainerPage, TunerPage } from './pages/Tools'
 import { InstrumentsPage } from './pages/Instruments'
 import { SingPage } from './pages/Sing'
@@ -52,7 +53,7 @@ function AppInner() {
           {['guitar', 'ukulele', 'bass', 'mandolin', 'banjo', 'piano'].map((i) => <option key={i}>{i}</option>)}
         </select>
       </nav>
-      {isNative() && !s.server && page !== 'settings' && page !== 'sheets' && page !== 'sheet' && page !== 'tuner' && page !== 'trainer' && page !== 'live' && page !== 'play' && page !== 'sing' &&
+      {isNative() && !onDevice() && !s.server && page !== 'settings' && page !== 'sheets' && page !== 'sheet' && page !== 'tuner' && page !== 'trainer' && page !== 'live' && page !== 'play' && page !== 'sing' &&
         <div className="banner">{t("Set your ChordLab server address in")} <a href="#/settings">{t("Settings")}</a> {t("to analyse songs. Chord sheets, tuner, trainer and live chords work offline.")}</div>}
       {authErr && page !== 'settings' && <div className="banner">{t("This server needs an access token —")} <a href="#/settings">{t("enter it in Settings")}</a>.</div>}
       <main>
@@ -72,6 +73,27 @@ function AppInner() {
   )
 }
 
+function EngineSettings() {
+  const s = useSettings()
+  const [st, setSt] = useState(engineStatus.text)
+  useEffect(() => { const f = () => setSt(`${engineStatus.text} ${engineStatus.frac < 1 ? Math.round(engineStatus.frac * 100) + '%' : ''}`); engineStatus.listeners.add(f); return () => { engineStatus.listeners.delete(f) } }, [])
+  return (
+    <div className="engine-box">
+      <label>{t('Where songs are analysed')} <select value={s.engine} onChange={(e) => s.set({ engine: e.target.value as any })}>
+        <option value="auto">{t('Automatic')}</option>
+        <option value="device">{t('On this device (offline)')}</option>
+        <option value="server">{t('ChordLab Desktop / server on my network')}</option>
+      </select></label>
+      {onDevice() ? <>
+        <p className="muted small">{t('Chords, beats, key, sections, notes, sheet music and lyrics are worked out on this device — no internet or server needed. Stem separation needs ChordLab Desktop: choose it above and enter the address it shows.')}</p>
+        <label className="chk"><input type="checkbox" checked={s.deviceLyrics} onChange={(e) => s.set({ deviceLyrics: e.target.checked })} /> {t('Transcribe lyrics automatically (Whisper, takes a few minutes per song)')}</label>
+        <label>{t('Lyrics language')} <select value={s.lyricsLanguage} onChange={(e) => s.set({ lyricsLanguage: e.target.value as any })}><option value="auto">{t('Detect')}</option><option value="ar">العربية</option><option value="en">English</option></select></label>
+        <div className="row"><button onClick={() => bootEngine().catch((e) => setSt(String(e.message || e)))}>{t('Prepare engine now')}</button><span className="muted small">{st}</span></div>
+      </> : <p className="muted small">{t('Open ChordLab Desktop on your laptop: it shows an address like http://192.168.1.20:8000 — type it below (same Wi-Fi).')}</p>}
+    </div>
+  )
+}
+
 function SettingsPage({ health }: { health: any }) {
   const s = useSettings()
   const [tunings, setTunings] = useState<Record<string, Record<string, string>>>({})
@@ -85,7 +107,8 @@ function SettingsPage({ health }: { health: any }) {
           <option value="en">English</option><option value="ar">العربية</option></select></label>
         <label>{t('Chord names')} <select value={s.notation} onChange={(e) => s.set({ notation: e.target.value as any })}>
           <option value="letters">C D E F G A B</option><option value="solfege">Do Re Mi Fa Sol La Si</option><option value="solfege_ar">دو ري مي فا صول لا سي</option></select></label>
-        <label>{t("Server address")} <input value={s.server} onChange={(e) => s.set({ server: e.target.value.trim() })} placeholder={isNative() ? 'https://chordlab.yourname.duckdns.org' : 'leave empty (same server)'} /></label>
+        <EngineSettings />
+        {!onDevice() && <label>{t("Server address")} <input value={s.server} onChange={(e) => s.set({ server: e.target.value.trim() })} placeholder={isNative() ? 'http://192.168.1.20:8000' : 'leave empty (same server)'} /></label>}
         <label>{t("Access token")} <input type="password" value={s.token} onChange={(e) => s.set({ token: e.target.value })} placeholder={t("CHORDLAB_TOKEN from your server .env")} /></label>
         <label>{t("Instrument")} <select value={s.instrument} onChange={(e) => s.set({ instrument: e.target.value, tuning: Object.keys(tunings[e.target.value] || { standard: '' })[0] })}>
           {['guitar', 'ukulele', 'bass', 'mandolin', 'banjo', 'piano'].map((i) => <option key={i}>{i}</option>)}</select></label>

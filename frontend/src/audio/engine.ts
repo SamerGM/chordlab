@@ -1,3 +1,4 @@
+import { anyFetch } from '../engine/client'
 // Multi-stem player: per-stem gain/mute/solo -> SoundTouch (tempo + pitch, in sync) -> output.
 // Bar-snapped looping and a beat-synchronous metronome with count-in.
 import { SimpleFilter, SoundTouch } from 'soundtouchjs'
@@ -85,7 +86,7 @@ export class Player {
     const out: Track[] = []
     let done = 0
     await Promise.all(sources.map(async (s) => {
-      const r = await fetch(s.url)
+      const r = await anyFetch(s.url)
       if (!r.ok) throw new Error(`could not load ${s.name}`)
       const buf = await this.ctx.decodeAudioData(await r.arrayBuffer())
       out.push({ name: s.name, buffer: buf, gain: 1, mute: false, solo: false, mono: !!s.mono })

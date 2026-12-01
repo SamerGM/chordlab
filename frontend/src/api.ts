@@ -23,6 +23,8 @@ export interface Shape { frets: (number | null)[] | null; notes: (number | null)
 
 function token() { return useSettings.getState().token }
 /** Server base URL: empty on the web build (same origin); set in Settings for the Android app. */
+import { DEVICE_SCHEME, deviceFetch, deviceImport, deviceImportLink, deviceRerun, deviceVoice, onDevice } from './engine/client'
+
 export function base() { return (useSettings.getState().server || '').replace(/\/+$/, '') }
 export const isNative = () => !!(window as any).Capacitor?.isNativePlatform?.()
 
@@ -30,8 +32,11 @@ export async function api<T = any>(path: string, opts: RequestInit = {}): Promis
   const headers: Record<string, string> = { ...(opts.headers as any) }
   if (token()) headers.Authorization = `Bearer ${token()}`
   if (opts.body && !(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json'
-  if (isNative() && !base()) throw new Error('Set your ChordLab server address in Settings')
-  const r = await fetch(base() + path, { ...opts, headers })
+  if (onDevice()) {
+    const special = await deviceSpecial(path, opts)
+    if (special !== undefined) return special as T
+  }
+  const r = onDevice() ? await deviceFetch(path, { method: opts.method, headers, body: opts.body as any }) : await fetch(base() + path, { ...opts, headers })
   if (!r.ok) {
     let msg = r.statusText
     try { msg = (await r.json()).detail || msg } catch { /* not json */ }
@@ -41,8 +46,29 @@ export async function api<T = any>(path: string, opts: RequestInit = {}): Promis
   return (ct.includes('json') ? r.json() : r.text()) as Promise<T>
 }
 
+/** Requests the on-device engine handles with its own pipeline (decoding, link download, AI models). */
+async function deviceSpecial(path: string, opts: RequestInit): Promise<any> {
+  const method = (opts.method || 'GET').toUpperCase()
+  if (method !== 'POST') return undefined
+  if (path === '/api/songs/upload' && opts.body instanceof FormData) {
+    const f = opts.body.get('file') as File
+    const r = await deviceImport(await f.arrayBuffer(), f.name, { title: String(opts.body.get('title') || '') || undefined, artist: String(opts.body.get('artist') || '') || undefined })
+    return { id: r.id }
+  }
+  if (path === '/api/songs/import') return deviceImportLink(JSON.parse(String(opts.body)).url)
+  if (path === '/api/voice' && opts.body instanceof FormData) {
+    const b = opts.body
+    const f = b.get('file') as File
+    return deviceVoice(await f.arrayBuffer(), { title: String(b.get('title') || ''), bpm: +b.get('bpm')!, beatsPerBar: +b.get('beats_per_bar')!, offset: +b.get('offset')!, chordsPerBar: +b.get('chords_per_bar')! })
+  }
+  const m = /^\/api\/songs\/([^/]+)\/rerun$/.exec(path)
+  if (m) return deviceRerun(m[1], JSON.parse(String(opts.body)).stages)
+  return undefined
+}
+
 export function url(path: string, params: Record<string, string | number | boolean> = {}) {
   const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
+  if (onDevice()) { const qs = q.toString(); return DEVICE_SCHEME + path + (qs ? (path.includes('?') ? '&' : '?') + qs : '') }
   if (token()) q.set('token', token())
   const qs = q.toString()
   return base() + path + (qs ? (path.includes('?') ? '&' : '?') + qs : '')

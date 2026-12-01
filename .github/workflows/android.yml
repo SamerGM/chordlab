@@ -3,7 +3,7 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ["frontend/**", ".github/workflows/android.yml"]
+    paths: ["frontend/**", "backend/chordlab/**", "scripts/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,45 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - run: npm ci
+      # ---- on-device engine: Python runtime (Pyodide), wheels, chord/notes models, Whisper small
+      - name: Cache Pyodide
+        id: pyodide
+        uses: actions/cache@v4
+        with:
+          path: ~/pyodide
+          key: pyodide-0.27.7
+      - name: Download Pyodide
+        if: steps.pyodide.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          mkdir -p ~/pyodide && cd ~/pyodide
+          curl -sSL -o p.tar.bz2 https://github.com/pyodide/pyodide/releases/download/0.27.7/pyodide-0.27.7.tar.bz2
+          tar -xjf p.tar.bz2 && rm p.tar.bz2
+      - name: Cache Whisper
+        id: whisper
+        uses: actions/cache@v4
+        with:
+          path: ~/whisper
+          key: whisper-small-timestamped-q8-v1
+      - name: Download Whisper small (word timestamps, 8-bit)
+        if: steps.whisper.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          pip install -q huggingface_hub
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          import os
+          snapshot_download("onnx-community/whisper-small_timestamped", local_dir=os.path.expanduser("~/whisper/whisper-small_timestamped"),
+                            allow_patterns=["*.json", "*.txt", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx"])
+          PY
+          du -sh ~/whisper
+      - name: Assemble engine assets
+        working-directory: .
+        run: python scripts/build_engine_assets.py --pyodide ~/pyodide/pyodide --whisper ~/whisper
       - run: npm run build:android
       - name: Build signed APK
         working-directory: frontend/android

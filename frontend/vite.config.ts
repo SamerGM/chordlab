@@ -21,8 +21,9 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],
       },
-      workbox: { navigateFallbackDenylist: [/^\/api/], globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
+      workbox: { navigateFallbackDenylist: [/^\/api/], globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'], globIgnores: ['pyodide/**', 'ort/**', 'ort-tf/**', 'models/**', 'engine/**', 'pywheels/**'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
     }),
   ],
+  worker: { format: 'es' },
   server: { proxy: { '/api': 'http://127.0.0.1:8000' } },
 })
