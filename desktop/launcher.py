@@ -207,8 +207,21 @@ def gui(engine: Engine) -> None:
     root.mainloop()
 
 
+def _log_to_file() -> None:
+    """Windowed apps have no console: keep a log (and never crash on print/logging)."""
+    log = open(data_dir() / "chordlab.log", "a", buffering=1, encoding="utf-8", errors="replace")
+    if sys.stdout is None or FROZEN:
+        sys.stdout = log
+    if sys.stderr is None or FROZEN:
+        sys.stderr = log
+
+
 def main() -> None:
+    if sys.stdout is None or sys.stderr is None:   # child processes (-m demucs) of a windowed app
+        sys.stdout = sys.stdout or open(os.devnull, "w")
+        sys.stderr = sys.stderr or open(os.devnull, "w")
     _dispatch_module()
+    _log_to_file()
     ctx = _setup_env()
     _quiet_subprocess()
     sys.path.insert(0, str(RES / "backend")) if (RES / "backend").exists() else None
@@ -216,6 +229,7 @@ def main() -> None:
     engine.start()
     if "--headless" in sys.argv:
         print(f"ChordLab running at {engine.local_url}", flush=True)
+        (data_dir() / "running.txt").write_text(engine.local_url)
         try:
             while True:
                 time.sleep(3600)

@@ -23,7 +23,8 @@ def _load():
     with _lock:
         if _model is None:
             from faster_whisper import WhisperModel
-            _model = WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8",
+            flat = config.MODELS_DIR / f"whisper-{config.WHISPER_MODEL}"   # desktop app: pre-downloaded folder
+            _model = WhisperModel(str(flat) if (flat / "model.bin").exists() else config.WHISPER_MODEL, device="cpu", compute_type="int8",
                                   download_root=str(config.MODELS_DIR / "whisper"), cpu_threads=config.THREADS)
     return _model
 

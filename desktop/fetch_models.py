@@ -25,8 +25,8 @@ get_model("htdemucs")
 get_model("htdemucs_6s")
 from audio_separator.separator import Separator  # noqa: E402
 Separator(model_file_dir=str(M / "uvr")).load_model(model_filename="UVR_MDXNET_KARA_2.onnx")
-from faster_whisper import WhisperModel  # noqa: E402
-WhisperModel("small", device="cpu", compute_type="int8", download_root=str(M / "whisper"))
+from faster_whisper import download_model  # noqa: E402
+download_model("small", output_dir=str(M / "whisper-small"))   # flat folder, no symlinks (macOS app bundles)
 shutil.rmtree(M / "hf", ignore_errors=True)
 
 print("models + ffmpeg ready:", sum(f.stat().st_size for f in OUT.rglob("*") if f.is_file()) // 2**20, "MB")
