@@ -17,7 +17,7 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-          - os: macos-14          # Apple Silicon (PyTorch no longer ships Intel-Mac wheels)
+          - os: macos-latest      # Apple Silicon (PyTorch no longer ships Intel-Mac wheels)
             name: macOS
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150

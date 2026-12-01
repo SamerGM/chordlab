@@ -85,6 +85,29 @@ Lyrics with chord chips over the words, laid out automatically right-to-left for
 **Deferred (later phases):** 19 AI backing tracks · 20 backing band for chord charts · 27 real-time playing feedback/scoring · 31 multi-user accounts & shared setlists · 32 DAW/VST plugin. The pipeline is stage-based (`chordlab/analysis/pipeline.py`), so these can be added as new stages.
 
 
+## No server needed: phone and desktop
+
+| | Phone app (Android APK) | ChordLab Desktop (Windows / Mac) |
+|---|---|---|
+| Where it runs | Entirely on the phone (offline) | Entirely on your computer |
+| Chords, beats, key, sections, notes, sheet music, tabs, exports | ✅ same models as the server (chords agree 99 % frame-by-frame) | ✅ |
+| Lyrics (Whisper small, word timing, Arabic + English) | ✅ ~1–3 min per song | ✅ faster |
+| YouTube / SoundCloud / Bandcamp / direct links | ✅ downloaded on the phone (NewPipe Extractor) | ✅ yt-dlp |
+| Stem separation (vocals/drums/bass/…, lead/rhythm guitar, backing vocals) | via Desktop over Wi-Fi | ✅ |
+| Size | ~380 MB APK (all models inside) | ~1 GB installer (all models inside) |
+
+**How the phone engine works:** the unchanged FastAPI backend and analysis pipeline run inside the app through
+[Pyodide](https://pyodide.org) (Python compiled to WebAssembly) in a background worker; the chord transformer and
+Basic Pitch run as ONNX models (onnxruntime-web), Whisper through transformers.js, and the few native pieces
+(ffmpeg decoding, librosa CQT, madmom beats) are replaced by Web Audio decoding and numpy code in
+`backend/chordlab/mobile/`. Songs are stored in the app's private storage.
+
+**Phone + laptop:** in ChordLab Desktop tick *Let my phone connect*, then in the phone's Settings choose
+*ChordLab Desktop / server on my network* and enter the address and access token it shows.
+
+Builds: `.github/workflows/android.yml` (APK, assets assembled by `scripts/build_engine_assets.py`) and
+`.github/workflows/desktop.yml` (PyInstaller app + Inno Setup installer / DMG).
+
 ## Sheet music, touch instruments and singing
 
 | Where | What you get |
