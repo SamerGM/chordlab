@@ -29,7 +29,9 @@ if (ROOT / "desktop" / "build" / "models").exists():
 if (ROOT / "desktop" / "build" / "bin").exists():
     binaries += [(str(p), "bin") for p in (ROOT / "desktop" / "build" / "bin").iterdir()]
 hidden += ["uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto", "uvicorn.protocols.websockets.auto",
-           "uvicorn.lifespan.on", "tkinter", "huey.consumer", "multipart", "python_multipart"]
+           "uvicorn.lifespan.on", "tkinter", "huey.consumer", "multipart", "python_multipart",
+           # pkg_resources (PyInstaller runtime hook) needs these when they are not vendored
+           "backports", "backports.tarfile", "jaraco.text", "jaraco.functools", "jaraco.context", "more_itertools", "platformdirs"]
 
 a = Analysis([str(ROOT / "desktop" / "launcher.py")], pathex=[str(ROOT / "backend")], binaries=binaries, datas=datas,
              hiddenimports=hidden, excludes=["tensorflow", "triton", "nvidia", "Cython", "pyximport", "matplotlib", "IPython", "jupyter", "pytest", "torch.utils.tensorboard",

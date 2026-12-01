@@ -52,7 +52,7 @@ jobs:
           pip install --no-deps basic-pitch==0.4.0
           pip install cython
           pip install --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
-          pip install pyinstaller==6.16.0 imageio-ffmpeg pillow "setuptools<75"
+          pip install pyinstaller==6.16.0 imageio-ffmpeg pillow "setuptools<75" backports.tarfile jaraco.text jaraco.functools jaraco.context more-itertools platformdirs
 
       - name: Cache models
         uses: actions/cache@v4
