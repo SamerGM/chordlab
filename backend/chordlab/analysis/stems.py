@@ -28,7 +28,7 @@ def separate(master_wav: Path, out_dir: Path, model: str | None = None) -> dict[
     env = {**os.environ, "TORCH_HOME": str(config.MODELS_DIR / "torch"), "OMP_NUM_THREADS": str(config.THREADS)}
     cmd = [sys.executable, "-m", "demucs", "-n", model, "-o", str(tmp), "--mp3", "--mp3-bitrate", "192",
            "-j", "1", "--segment", "7" if model.startswith("htdemucs") else "10", str(master_wav)]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=3600)
     if r.returncode != 0:
         lines = [ln for ln in r.stderr.strip().splitlines() if ln.strip()]
         raise RuntimeError(f"demucs failed: {lines[-1][:300] if lines else r.returncode}")

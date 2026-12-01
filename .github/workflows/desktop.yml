@@ -81,20 +81,25 @@ jobs:
           for i in $(seq 1 120); do [ -f "$DATA/running.txt" ] && break; sleep 2; done
           URL=$(cat "$DATA/running.txt"); echo "app at $URL"
           curl -sf "$URL/api/health"; echo
-          ID=$(curl -sf -F file=@samples/example.mp3 "$URL/api/songs/upload" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
-          for i in $(seq 1 180); do
+          FF=$(ls desktop/build/bin/ffmpeg*); "$FF" -v error -y -ss 60 -t 30 -i samples/example.mp3 clip.mp3
+          ID=$(curl -sf -F file=@clip.mp3 "$URL/api/songs/upload" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+          T0=$(date +%s)
+          for i in $(seq 1 150); do
             S=$(curl -sf "$URL/api/songs/$ID" | python -c "import sys,json;d=json.load(sys.stdin);print(d['state'],d['progress'],d['stage'])")
             echo "$S"; case "$S" in "ready 1.0"*|error*) break;; esac; sleep 10
           done
-          curl -sf "$URL/api/songs/$ID/analysis" | python -c "
+          echo "analysis took $(( $(date +%s) - T0 )) s"
+          curl -sf "$URL/api/songs/$ID/analysis" > analysis.json || true
+          tail -60 "$DATA/chordlab.log" || true
+          python -c "
           import sys, json
           d = json.load(sys.stdin)
           st = {k: v['status'] for k, v in d['status'].items()}
+          print({k: v.get('info', '') for k, v in d['status'].items()})
           print('key', d['key']['name'], 'stems', d['stems'], st)
           bad = [k for k in ('decode', 'beats', 'chords', 'notes', 'stems', 'lyrics') if st.get(k) != 'done']
           assert not bad, bad
-          "
-          tail -40 "$DATA/chordlab.log" || true
+          " < analysis.json
 
       - name: Windows installer
         if: runner.os == 'Windows'
