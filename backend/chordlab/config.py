@@ -30,3 +30,27 @@ def song_dir(song_id: str) -> Path:
     p = SONGS_DIR / song_id
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def song_option(song_id: str, name: str, default):
+    """Per-song import choices (keep video, transcribe lyrics) saved by the app; falls back to the server default."""
+    import json
+    f = SONGS_DIR / song_id / "options.json"
+    try:
+        v = json.loads(f.read_text()).get(name)
+    except Exception:  # noqa: BLE001
+        v = None
+    return default if v is None else v
+
+
+def set_song_options(song_id: str, **opts) -> None:
+    import json
+    f = song_dir(song_id) / "options.json"
+    cur = {}
+    if f.exists():
+        try:
+            cur = json.loads(f.read_text())
+        except Exception:  # noqa: BLE001
+            cur = {}
+    cur.update({k: v for k, v in opts.items() if v is not None})
+    f.write_text(json.dumps(cur))

@@ -65,10 +65,10 @@ export async function decodePcm(bytes: ArrayBuffer, sr = 22050): Promise<Float32
   } finally { ctx.close() }
 }
 
-export async function deviceImport(bytes: ArrayBuffer, name: string, extra: { title?: string; artist?: string; sourceType?: string; sourceRef?: string } = {}) {
+export async function deviceImport(bytes: ArrayBuffer, name: string, extra: { title?: string; artist?: string; sourceType?: string; sourceRef?: string; lyrics?: boolean } = {}) {
   const pcm = await decodePcm(bytes)
   const s = useSettings.getState()
-  return call<{ id: string }>('importSong', { bytes, name, pcm, lyrics: s.deviceLyrics, language: s.lyricsLanguage, ...extra }, [bytes, pcm.buffer])
+  return call<{ id: string }>('importSong', { bytes, name, pcm, language: s.lyricsLanguage, ...extra, lyrics: extra.lyrics ?? s.deviceLyrics }, [bytes, pcm.buffer])
 }
 
 export async function deviceVoice(bytes: ArrayBuffer, p: { title: string; bpm: number; beatsPerBar: number; offset: number; chordsPerBar: number }) {
@@ -79,11 +79,21 @@ export async function deviceVoice(bytes: ArrayBuffer, p: { title: string; bpm: n
 export const deviceRerun = (songId: string, stages: string[]) => call('rerun', { songId, stages, language: useSettings.getState().lyricsLanguage })
 
 /** Download audio from a YouTube/SoundCloud/... link on the phone itself (native plugin), then import it. */
-export async function deviceImportLink(link: string) {
+export interface SearchHit { url: string; title: string; channel: string; duration: number | null; views: number | null; thumbnail: string | null; source: string; song_id?: string | null }
+
+/** YouTube / SoundCloud search on the phone itself (native NewPipe plugin). */
+export async function deviceSearch(query: string, source: string): Promise<SearchHit[]> {
+  const { registerPlugin, Capacitor } = await import('@capacitor/core')
+  if (!Capacitor.isNativePlatform()) throw new Error('Search on this device needs the Android app or ChordLab Desktop. You can still paste a link.')
+  const LinkImport = registerPlugin<{ search(o: { query: string; source: string }): Promise<{ results: SearchHit[] }> }>('LinkImport')
+  return (await LinkImport.search({ query, source })).results
+}
+
+export async function deviceImportLink(link: string, lyrics?: boolean) {
   const { registerPlugin, Capacitor } = await import('@capacitor/core')
   if (!Capacitor.isNativePlatform()) throw new Error('Link import on this device needs the Android app (or a ChordLab server).')
   const LinkImport = registerPlugin<{ download(o: { url: string }): Promise<{ path: string; title: string; artist: string; ext: string }> }>('LinkImport')
   const r = await LinkImport.download({ url: link })
   const bytes = await (await fetch(Capacitor.convertFileSrc(r.path))).arrayBuffer()
-  return deviceImport(bytes, 'source' + (r.ext || '.m4a'), { title: r.title, artist: r.artist, sourceType: 'url', sourceRef: link })
+  return deviceImport(bytes, 'source' + (r.ext || '.m4a'), { title: r.title, artist: r.artist, sourceType: 'url', sourceRef: link, lyrics })
 }

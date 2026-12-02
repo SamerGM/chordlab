@@ -6,7 +6,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import com.getcapacitor.JSArray;
+
+import org.schabi.newpipe.extractor.Image;
+import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.search.SearchInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.stream.AudioStream;
@@ -16,6 +23,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfo;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -57,6 +66,44 @@ public class LinkImportPlugin extends Plugin {
             } catch (Exception e) {
                 String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 call.reject("Could not download this link: " + msg);
+            }
+        }).start();
+    }
+
+    /** Search YouTube or SoundCloud on the phone (no API key, no server). */
+    @PluginMethod
+    public void search(PluginCall call) {
+        String q = call.getString("query", "").trim();
+        String source = call.getString("source", "youtube");
+        if (q.isEmpty()) { JSObject r = new JSObject(); r.put("results", new JSArray()); call.resolve(r); return; }
+        new Thread(() -> {
+            try {
+                init();
+                boolean sc = "soundcloud".equals(source);
+                StreamingService svc = sc ? ServiceList.SoundCloud : ServiceList.YouTube;
+                String filter = sc ? "tracks" : "videos";
+                SearchInfo info = SearchInfo.getInfo(svc, svc.getSearchQHFactory().fromQuery(q, Collections.singletonList(filter), ""));
+                JSArray arr = new JSArray();
+                for (InfoItem it : info.getRelatedItems()) {
+                    if (!(it instanceof StreamInfoItem)) continue;
+                    StreamInfoItem s = (StreamInfoItem) it;
+                    JSObject o = new JSObject();
+                    o.put("url", s.getUrl());
+                    o.put("title", s.getName());
+                    o.put("channel", s.getUploaderName() == null ? "" : s.getUploaderName());
+                    o.put("duration", s.getDuration());
+                    o.put("views", s.getViewCount());
+                    o.put("source", sc ? "soundcloud" : "youtube");
+                    List<Image> th = s.getThumbnails();
+                    if (th != null && !th.isEmpty()) o.put("thumbnail", th.get(th.size() > 1 ? 1 : 0).getUrl());
+                    arr.put(o);
+                    if (arr.length() >= 15) break;
+                }
+                JSObject r = new JSObject();
+                r.put("results", arr);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Search failed: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             }
         }).start();
     }

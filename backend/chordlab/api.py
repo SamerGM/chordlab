@@ -129,6 +129,8 @@ async def upload(file: UploadFile = File(...), title: str = Form(""), artist: st
 class ImportReq(BaseModel):
     url: str
     title: str = ""
+    video: Optional[bool] = None
+    lyrics: Optional[bool] = None
 
 
 @app.post("/api/songs/import", dependencies=[Depends(auth)])
@@ -139,8 +141,22 @@ def import_url(req: ImportReq):
         s.add(row)
         s.commit()
         s.refresh(row)
+    config.set_song_options(row.id, video=req.video, lyrics=req.lyrics)
     tasks.import_url(row.id, req.url)
     return row.model_dump()
+
+
+@app.get("/api/search", dependencies=[Depends(auth)])
+def search(q: str, source: str = "youtube"):
+    try:
+        results = importers.search(q, source)
+    except importers.ImportErrorUser as e:
+        raise HTTPException(400, str(e))
+    with db.session() as s:
+        have = {r.source_ref: r.id for r in s.exec(db.select(db.SongRow).where(db.SongRow.source_type == "url")).all()}
+    for r in results:
+        r["song_id"] = have.get(r["url"])
+    return results
 
 
 @app.get("/api/songs/{song_id}", dependencies=[Depends(auth)])

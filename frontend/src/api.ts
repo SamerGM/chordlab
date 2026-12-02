@@ -23,7 +23,8 @@ export interface Shape { frets: (number | null)[] | null; notes: (number | null)
 
 function token() { return useSettings.getState().token }
 /** Server base URL: empty on the web build (same origin); set in Settings for the Android app. */
-import { DEVICE_SCHEME, deviceFetch, deviceImport, deviceImportLink, deviceRerun, deviceVoice, onDevice } from './engine/client'
+import { DEVICE_SCHEME, deviceFetch, deviceImport, deviceImportLink, deviceRerun, deviceSearch, deviceVoice, onDevice, SearchHit } from './engine/client'
+export type { SearchHit } from './engine/client'
 
 export function base() { return (useSettings.getState().server || '').replace(/\/+$/, '') }
 export const isNative = () => !!(window as any).Capacitor?.isNativePlatform?.()
@@ -55,7 +56,7 @@ async function deviceSpecial(path: string, opts: RequestInit): Promise<any> {
     const r = await deviceImport(await f.arrayBuffer(), f.name, { title: String(opts.body.get('title') || '') || undefined, artist: String(opts.body.get('artist') || '') || undefined })
     return { id: r.id }
   }
-  if (path === '/api/songs/import') return deviceImportLink(JSON.parse(String(opts.body)).url)
+  if (path === '/api/songs/import') { const b = JSON.parse(String(opts.body)); return deviceImportLink(b.url, b.lyrics) }
   if (path === '/api/voice' && opts.body instanceof FormData) {
     const b = opts.body
     const f = b.get('file') as File
@@ -109,4 +110,21 @@ export function getShapes(chord: string, instrument: string, tuning: string, cap
     shapeCache.set(k, p)
   }
   return shapeCache.get(k)!
+}
+
+/** Search YouTube or SoundCloud: on the phone itself in device mode, otherwise via ChordLab Desktop / server. */
+export async function searchSongs(q: string, source: 'youtube' | 'soundcloud'): Promise<SearchHit[]> {
+  if (onDevice()) {
+    const hits = await deviceSearch(q, source)
+    const rows = await listSongs().catch(() => [] as SongRow[])
+    const have = new Map(rows.map((r: any) => [r.source_ref, r.id]))
+    return hits.map((h) => ({ ...h, song_id: have.get(h.url) ?? null }))
+  }
+  return api<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}&source=${source}`)
+}
+
+/** Start getting the chords of a link; returns the new song id. */
+export async function importLink(link: string, opts: { video?: boolean; lyrics?: boolean } = {}): Promise<string> {
+  const r = await api<{ id: string }>('/api/songs/import', { method: 'POST', body: JSON.stringify({ url: link, ...opts }) })
+  return r.id
 }

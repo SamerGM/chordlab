@@ -56,7 +56,7 @@ def analyze(song_id: str, stages: list[str] | None = None) -> None:
     if stages is None:
         if config.AUTO_STEMS:
             extras += ["stems", "refine_stems"]
-        if config.AUTO_LYRICS:
+        if config.song_option(song_id, "lyrics", config.AUTO_LYRICS):
             extras += ["lyrics"]
         if config.AUTO_ADVANCED_STEMS:
             extras += ["advanced_stems"]

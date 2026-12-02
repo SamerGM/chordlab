@@ -66,7 +66,7 @@ def stage_decode(song: Song) -> None:
     info = audio.decode(song.source, song.dir)
     if info["duration"] > config.MAX_DURATION_S:
         raise ValueError(f"song longer than {config.MAX_DURATION_S // 60} minutes")
-    video = audio.extract_video(song.source, song.dir / "video.mp4") if config.KEEP_VIDEO else False
+    video = audio.extract_video(song.source, song.dir / "video.mp4") if config.song_option(song.id, "video", config.KEEP_VIDEO) else False
     y, sr = audio.load_mono(Path(info["analysis"]))
     song.save("audio", {"video": video, "duration": round(info["duration"], 3), "tuning": round(audio.estimate_tuning(y, sr), 3),
                         "peaks": audio.waveform_peaks(y)})

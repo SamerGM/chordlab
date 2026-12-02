@@ -57,7 +57,7 @@ def fetch_url(url: str, dest_dir: Path) -> dict:
     # keep a <=480p video so the app can show it in sync with the chords (audio quality is unaffected:
     # best audio is merged in); falls back to audio-only when a site has no video
     fmt = ("bv*[height<=480][vcodec^=avc1]+ba/bv*[height<=480]+ba/b[height<=480]/bestaudio/best"
-           if config.KEEP_VIDEO and kind == "ytdlp" else "bestaudio/best")
+           if config.song_option(dest_dir.name, "video", config.KEEP_VIDEO) and kind == "ytdlp" else "bestaudio/best")
     cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-progress", "-f", fmt, "--merge-output-format", "mp4",
            "--max-filesize", f"{config.MAX_UPLOAD_MB}M", "--match-filter", f"duration < {config.MAX_DURATION_S} | !duration",
            "--print-json", "--no-simulate", "-o", out_tmpl, target]
@@ -95,3 +95,30 @@ def youtube_id(url: str) -> str | None:
     """Video id for YouTube links (used to embed the original video when no local copy exists)."""
     m = re.search(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})", url or "")
     return m.group(1) if m else None
+
+
+def search(query: str, source: str = "youtube", limit: int = 12) -> list[dict]:
+    """Search YouTube or SoundCloud with yt-dlp (no API key). Returns light result dicts for the app."""
+    import json
+    prefix = {"youtube": "ytsearch", "soundcloud": "scsearch"}.get(source)
+    if not prefix:
+        raise ImportErrorUser("Unknown search source")
+    q = query.strip()[:200]
+    if not q:
+        return []
+    cmd = [sys.executable, "-m", "yt_dlp", "--flat-playlist", "-J", "--no-warnings", f"{prefix}{int(limit)}:{q}"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        msg = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "search failed"
+        raise ImportErrorUser(f"Search failed: {msg[:200]}")
+    data = json.loads(r.stdout or "{}")
+    out = []
+    for e in data.get("entries") or []:
+        url = e.get("webpage_url") or e.get("url") or ""
+        if source == "youtube" and e.get("id") and not url.startswith("http"):
+            url = f"https://www.youtube.com/watch?v={e['id']}"
+        thumbs = e.get("thumbnails") or []
+        thumb = (thumbs[-1].get("url") if thumbs else None) or (f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg" if source == "youtube" and e.get("id") else None)
+        out.append({"id": e.get("id"), "url": url, "title": e.get("title") or "", "channel": e.get("channel") or e.get("uploader") or "",
+                    "duration": e.get("duration"), "views": e.get("view_count"), "thumbnail": thumb, "source": source})
+    return out

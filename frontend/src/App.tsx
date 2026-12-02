@@ -9,7 +9,12 @@ import { LivePage, TrainerPage, TunerPage } from './pages/Tools'
 import { InstrumentsPage } from './pages/Instruments'
 import { SingPage } from './pages/Sing'
 import { SheetsPage, SheetView } from './pages/Sheets'
-import { useSettings } from './store'
+import { LEVELS, useSettings } from './store'
+import { Onboarding, Splash } from './pages/Onboarding'
+import { HomePage, LibraryPage } from './pages/Home2'
+import { FindPage, GettingPage } from './pages/Find'
+import Song2 from './pages/Song2'
+import { I, Inst, INST_NAME, InstIcon } from './ui/icons'
 
 function useHash() {
   const [h, setH] = useState(location.hash || '#/')
@@ -18,6 +23,7 @@ function useHash() {
 }
 
 const go = (h: string) => { location.hash = h }
+let splashShown = false
 
 export default function App() {
   const lang = useSettings((x) => x.lang)
@@ -28,49 +34,66 @@ export default function App() {
   return <AppInner key={lang} />
 }
 
+const NAV: [string, string, keyof typeof I][] = [['#/', 'Home', 'home'], ['#/live', 'Live', 'live'], ['#/library', 'Library', 'library'], ['#/play', 'Play', 'play'], ['#/tools', 'Tools', 'tools']]
+
 function AppInner() {
   const hash = useHash()
   const [health, setHealth] = useState<any>(null)
   const [authErr, setAuthErr] = useState(false)
+  const [splash, setSplash] = useState(!splashShown)
   const s = useSettings()
   useEffect(() => {
     api('/api/health').then(setHealth).catch(() => setHealth(null))
     api('/api/tunings').then(() => setAuthErr(false)).catch((e) => setAuthErr(/token/.test(e.message)))
   }, [s.token, s.server])
+  if (splash) return <Splash onDone={() => { splashShown = true; setSplash(false) }} />
+  if (!s.onboarded) return <Onboarding />
   const route = hash.replace(/^#/, '')
   const [, pageRaw, argRaw] = route.split('/')
-  const page = pageRaw?.split('?')[0]
+  const page = (pageRaw || '').split('?')[0]
   const arg = argRaw?.split('?')[0]
-  const NAV: [string, string][] = [['#/', 'Library'], ['#/sheets', 'Sheets'], ['#/live', 'Live'], ['#/play', 'Instruments'], ['#/sing', 'Sing'], ['#/tuner', 'Tuner'], ['#/trainer', 'Trainer'], ['#/setlists', 'Setlists'], ['#/settings', 'Settings']]
+  const query = new URLSearchParams(route.split('?')[1] || '')
+  const navOn = (h: string) => h === '#/' ? page === '' : page === h.slice(2)
+  const noNav = page === 'song' || page === 'classic'
+  const needServer = isNative() && !onDevice() && !s.server && ['', 'find', 'library', 'getting'].includes(page)
   return (
-    <div className="app">
-      <nav className="top">
-        <a className="brand" href="#/"><img src="/icon.svg" alt="" />{t("ChordLab")}</a>
-        {NAV.map(([h, n]) => <a key={h} href={h} className={(h === '#/' ? route === '/' || route === '' : route.split('?')[0].startsWith(h.slice(1))) ? 'on' : ''}>{t(n)}</a>)}
-        <span className="spacer" />
-        <button className="langbtn" onClick={() => s.set({ lang: s.lang === 'ar' ? 'en' : 'ar' })} title="English / العربية">{s.lang === 'ar' ? 'EN' : 'ع'}</button>
-        <select className="inst" value={s.instrument} onChange={(e) => s.set({ instrument: e.target.value, tuning: e.target.value === 'banjo' ? 'open_g' : 'standard' })}>
-          {['guitar', 'ukulele', 'bass', 'mandolin', 'banjo', 'piano'].map((i) => <option key={i}>{i}</option>)}
-        </select>
-      </nav>
-      {isNative() && !onDevice() && !s.server && page !== 'settings' && page !== 'sheets' && page !== 'sheet' && page !== 'tuner' && page !== 'trainer' && page !== 'live' && page !== 'play' && page !== 'sing' &&
-        <div className="banner">{t("Set your ChordLab server address in")} <a href="#/settings">{t("Settings")}</a> {t("to analyse songs. Chord sheets, tuner, trainer and live chords work offline.")}</div>}
+    <div className="n-app">
+      {needServer && <div className="banner">{t("Set your ChordLab server address in")} <a href="#/settings">{t("Settings")}</a> {t("to analyse songs. Chord sheets, tuner, trainer and live chords work offline.")}</div>}
       {authErr && page !== 'settings' && <div className="banner">{t("This server needs an access token —")} <a href="#/settings">{t("enter it in Settings")}</a>.</div>}
-      <main>
-        {(!page || page === '') && <Library go={go} />}
-        {page === 'song' && arg && <SongPage key={arg} id={arg} />}
-        {page === 'sheets' && <SheetsPage go={go} />}
-        {page === 'play' && <InstrumentsPage />}
-        {page === 'sing' && <SingPage />}
-        {page === 'sheet' && arg && <SheetView key={arg} id={arg} go={go} />}
-        {page === 'live' && <LivePage />}
-        {page === 'tuner' && <TunerPage />}
-        {page === 'trainer' && <TrainerPage />}
-        {page === 'setlists' && <Setlists go={go} />}
+      <main className={'n-main' + (noNav ? ' no-nav' : '')}>
+        {page === '' && <HomePage />}
+        {page === 'find' && <FindPage />}
+        {page === 'getting' && arg && <GettingPage key={arg} id={arg} />}
+        {page === 'library' && <LibraryPage />}
+        {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} />}
+        {page === 'classic' && arg && <div className="app"><SongPage key={arg} id={arg} /></div>}
+        {page === 'tools' && <ToolsHub />}
+        {page === 'sheets' && <div className="app"><SheetsPage go={go} /></div>}
+        {page === 'play' && <div className="app"><InstrumentsPage /></div>}
+        {page === 'sing' && <div className="app"><SingPage /></div>}
+        {page === 'sheet' && arg && <div className="app"><SheetView key={arg} id={arg} go={go} /></div>}
+        {page === 'live' && <div className="app"><LivePage /></div>}
+        {page === 'tuner' && <div className="app"><TunerPage /></div>}
+        {page === 'trainer' && <div className="app"><TrainerPage /></div>}
+        {page === 'setlists' && <div className="app"><Setlists go={go} /></div>}
+        {page === 'oldlibrary' && <div className="app"><Library go={go} /></div>}
         {page === 'settings' && <SettingsPage health={health} />}
       </main>
+      {!noNav && <nav className="n-nav">{NAV.map(([h, n, ic]) => { const Ic = I[ic] as any; return <a key={h} href={h} className={navOn(h) ? 'on' : ''}><Ic />{t(n)}</a> })}</nav>}
     </div>
   )
+}
+
+function ToolsHub() {
+  const items: [string, string, string, keyof typeof I][] = [
+    ['#/tuner', 'Tuner', 'Tune guitar, bass and more', 'tempo'], ['#/trainer', 'Chord trainer', 'Practise changes, get feedback', 'grid'],
+    ['#/sheets', 'Chord sheets', 'Write or paste lyrics with chords', 'sheet'], ['#/sing', 'Sing a melody', 'Hum it, get chords that fit', 'sing'],
+    ['#/setlists', 'Setlists', 'Order songs for a gig or service', 'library'], ['#/oldlibrary', 'Upload & manage songs', 'Classic library with tags and bulk actions', 'file'],
+    ['#/settings', 'Settings', 'Instrument, chords, language, engine', 'settings'],
+  ]
+  return <div className="n-page"><div className="n-top"><h1>{t('Tools')}</h1></div>
+    {items.map(([h, n, d, ic]) => { const Ic = I[ic] as any; return <a key={h} href={h} className="n-songrow"><span className="n-thumb" style={{ color: 'var(--accent)' }}><Ic style={{ width: 26 }} /></span><span className="n-grow"><span className="t" style={{ display: 'block' }}>{t(n)}</span><span className="n-small n-muted">{t(d)}</span></span><span className="n-muted">›</span></a> })}
+  </div>
 }
 
 function EngineSettings() {
@@ -99,30 +122,44 @@ function SettingsPage({ health }: { health: any }) {
   const [tunings, setTunings] = useState<Record<string, Record<string, string>>>({})
   const [yt, setYt] = useState('')
   useEffect(() => { api('/api/tunings').then(setTunings).catch(() => {}) }, [s.token])
+  const fav = (['guitar', 'piano', 'bass'].includes(s.instrument) ? s.instrument : 'guitar') as Inst
   return (
-    <div className="pad settings">
-      <h2>{t("Settings")}</h2>
-      <div className="form">
-        <label>{t('Interface language')} <select value={s.lang} onChange={(e) => s.set({ lang: e.target.value as 'en' | 'ar' })}>
-          <option value="en">English</option><option value="ar">العربية</option></select></label>
+    <div className="n-page settings">
+      <div className="n-top"><button className="n-iconbtn" onClick={() => history.back()} aria-label={t('Back')}><I.back /></button><h1>{t("Settings")}</h1></div>
+      <div className="n-h2">{t('My instrument')}</div>
+      <div className="n-row" style={{ gap: 8 }}>{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => (
+        <button key={i} className={'n-choice' + (fav === i ? ' on' : '')} style={{ flexDirection: 'column', gap: 6, padding: 12, marginBottom: 0 }} onClick={() => s.set({ instrument: i, tuning: 'standard', role: 'musician' })}>
+          <InstIcon inst={i} size={44} /><b style={{ fontSize: 14, margin: 0 }}>{t(INST_NAME[i])}</b></button>))}</div>
+      <div className="n-h2">{t('Chords')}</div>
+      <div className="n-set">
+        <label>{t('Chord complexity')} <select value={s.level} onChange={(e) => s.set({ level: e.target.value as any })}>{LEVELS.map((l) => <option key={l.id} value={l.id}>{t(l.name)} ({l.icon})</option>)}</select></label>
+        <label>{t('I am a')} <select value={s.role} onChange={(e) => s.set({ role: e.target.value as any })}><option value="musician">{t('Musician')}</option><option value="singer">{t('Singer')}</option></select></label>
+        <label>{t('Default song view')} <select value={s.songView} onChange={(e) => s.set({ songView: e.target.value as any, rememberView: !!e.target.value })}>
+          <option value="">{t('Ask for each song')}</option><option value="bars">{t('Bars')}</option><option value="sections">{t('Sections')}</option><option value="sheet">{t('Chord sheet')}</option><option value="focus">{t('Focus line')}</option><option value="diagrams">{t('Diagrams')}</option></select></label>
+        {s.instrument !== 'piano' && <label>{t("Tuning")} <select value={s.tuning} onChange={(e) => s.set({ tuning: e.target.value })}>
+          {Object.entries(tunings[s.instrument] || { standard: '' }).map(([k, v]) => <option key={k} value={k}>{k.replace(/_/g, ' ')}{v ? ' — ' + v : ''}</option>)}</select></label>}
         <label>{t('Chord names')} <select value={s.notation} onChange={(e) => s.set({ notation: e.target.value as any })}>
           <option value="letters">C D E F G A B</option><option value="solfege">Do Re Mi Fa Sol La Si</option><option value="solfege_ar">دو ري مي فا صول لا سي</option></select></label>
+        <label>{t("Note names")} <select value={s.flatsOverride} onChange={(e) => s.set({ flatsOverride: e.target.value as any })}><option value="auto">{t("Auto (from key)")}</option><option value="sharps">{t("Sharps")}</option><option value="flats">{t("Flats")}</option></select></label>
+        <label>{t('Color per chord')} <input type="checkbox" checked={s.chordColors} onChange={(e) => s.set({ chordColors: e.target.checked })} /></label>
+        <label>{t('Pinned chord diagrams on songs')} <input type="checkbox" checked={s.diagramStrip} onChange={(e) => s.set({ diagramStrip: e.target.checked })} /></label>
+        <label>{t("Left-handed diagrams")} <input type="checkbox" checked={s.leftHanded} onChange={(e) => s.set({ leftHanded: e.target.checked })} /></label>
+        <label>{t("Reference pitch A4")} <input type="number" min={415} max={466} value={s.a4} onChange={(e) => s.set({ a4: +e.target.value })} /></label>
+      </div>
+      <div className="n-h2">{t('App')}</div>
+      <div className="n-set">
+        <label>{t('Interface language')} <select value={s.lang} onChange={(e) => s.set({ lang: e.target.value as 'en' | 'ar' })}><option value="en">English</option><option value="ar">العربية</option></select></label>
+        <label>{t('Keep videos from YouTube')} <input type="checkbox" checked={s.keepVideo} onChange={(e) => s.set({ keepVideo: e.target.checked })} /></label>
+        <label>{t('Get lyrics for new songs')} <input type="checkbox" checked={s.getLyrics} onChange={(e) => s.set({ getLyrics: e.target.checked, deviceLyrics: e.target.checked })} /></label>
+        <button onClick={() => s.set({ onboarded: false })}>{t('Run the first-start setup again')}</button>
+      </div>
+      <div className="n-h2">{t('Where songs are analysed')}</div>
+      <div className="card form">
         <EngineSettings />
         {!onDevice() && <label>{t("Server address")} <input value={s.server} onChange={(e) => s.set({ server: e.target.value.trim() })} placeholder={isNative() ? 'http://192.168.1.20:8000' : 'leave empty (same server)'} /></label>}
         <label>{t("Access token")} <input type="password" value={s.token} onChange={(e) => s.set({ token: e.target.value })} placeholder={t("CHORDLAB_TOKEN from your server .env")} /></label>
-        <label>{t("Instrument")} <select value={s.instrument} onChange={(e) => s.set({ instrument: e.target.value, tuning: Object.keys(tunings[e.target.value] || { standard: '' })[0] })}>
-          {['guitar', 'ukulele', 'bass', 'mandolin', 'banjo', 'piano'].map((i) => <option key={i}>{i}</option>)}</select></label>
-        {s.instrument !== 'piano' && <label>{t("Tuning")} <select value={s.tuning} onChange={(e) => s.set({ tuning: e.target.value })}>
-          {Object.entries(tunings[s.instrument] || {}).map(([k, v]) => <option key={k} value={k}>{k.replace(/_/g, ' ')} — {v}</option>)}</select></label>}
-        <label>{t("Custom tuning (low → high)")} <input placeholder="e.g. C2 G2 D3 G3 B3 D4" onBlur={(e) => e.target.value.trim() && s.set({ tuning: e.target.value.trim() })} /></label>
-        <label>{t("Default level")} <select value={s.level} onChange={(e) => s.set({ level: e.target.value as any })}><option value="advanced">{t("Advanced")}</option><option value="intermediate">{t("Intermediate")}</option><option value="beginner">{t("Beginner")}</option></select></label>
-        <label>{t("Note names")} <select value={s.flatsOverride} onChange={(e) => s.set({ flatsOverride: e.target.value as any })}><option value="auto">{t("Auto (from key)")}</option><option value="sharps">{t("Sharps")}</option><option value="flats">{t("Flats")}</option></select></label>
-        <label className="chk"><input type="checkbox" checked={s.chordColors} onChange={(e) => s.set({ chordColors: e.target.checked })} /> {t('Color per chord')}</label>
-        <label className="chk"><input type="checkbox" checked={s.autoScroll} onChange={(e) => s.set({ autoScroll: e.target.checked })} /> {t('Auto-scroll while playing')}</label>
-        <label className="chk"><input type="checkbox" checked={s.leftHanded} onChange={(e) => s.set({ leftHanded: e.target.checked })} /> {t("Left-handed diagrams")}</label>
-        <label>{t("Reference pitch A4")} <input type="number" min={415} max={466} value={s.a4} onChange={(e) => s.set({ a4: +e.target.value })} /></label>
       </div>
-      <h3>{t("Server")}</h3>
+      <div className="n-h2">{t("Server")}</div>
       {health ? (
         <table className="tbl small">
           <tbody>
@@ -130,8 +167,8 @@ function SettingsPage({ health }: { health: any }) {
             <tr><td>{t("max song length")}</td><td>{Math.round(health.limits.max_duration_s / 60)} min</td></tr>
           </tbody>
         </table>
-      ) : <div className="muted">{t("Server unreachable (offline mode: cached songs only).")}</div>}
-      <button onClick={() => api('/api/admin/update-ytdlp', { method: 'POST' }).then((r) => setYt(r.result)).catch((e) => setYt(e.message))}>{t("Update YouTube downloader (yt-dlp)")}</button> <span className="muted small">{yt}</span>
+      ) : <div className="n-muted">{t("Server unreachable (offline mode: cached songs only).")}</div>}
+      {!onDevice() && <p><button onClick={() => api('/api/admin/update-ytdlp', { method: 'POST' }).then((r) => setYt(r.result)).catch((e) => setYt(e.message))}>{t("Update YouTube downloader (yt-dlp)")}</button> <span className="muted small">{yt}</span></p>}
     </div>
   )
 }
