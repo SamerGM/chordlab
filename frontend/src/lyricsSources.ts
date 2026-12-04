@@ -55,33 +55,40 @@ export function extractLyrics(lines: string[], arabic: boolean): string {
 
 /** Search a site through DuckDuckGo's HTML page (fallback: Bing); returns result URLs on that site. */
 async function siteSearch(site: string, q: string, path = ''): Promise<string[]> {
-  const out: string[] = []
-  try {
-    const r = await httpGet(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:${site} ${q}`)}`)
+  const ddg = (async () => {
+    const r = await withTimeout(httpGet(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:${site} ${q}`)}`), 5000)
+    const out: string[] = []
     for (const m of r.body.matchAll(/uddg=([^&"]+)/g)) { const u = decodeURIComponent(m[1]); if (u.includes(site) && u.includes(path) && !out.includes(u)) out.push(u) }
-  } catch { /* try Bing */ }
-  if (!out.length) {
-    try {
-      const r = await httpGet(`https://www.bing.com/search?q=${encodeURIComponent(`site:${site} ${q}`)}`)
-      for (const m of r.body.matchAll(/<h2[^>]*><a[^>]+href="(https?:\/\/[^"]+)"/g)) { const u = decode(m[1]); if (u.includes(site) && u.includes(path) && !out.includes(u)) out.push(u) }
-    } catch { /* offline */ }
-  }
-  return out.slice(0, 3)
+    if (!out.length) throw new Error('none')
+    return out
+  })()
+  const bing = (async () => {
+    const r = await withTimeout(httpGet(`https://www.bing.com/search?q=${encodeURIComponent(`site:${site} ${q}`)}`), 5000)
+    const out: string[] = []
+    for (const m of r.body.matchAll(/<h2[^>]*><a[^>]+href="(https?:\/\/[^"]+)"/g)) { const u = decode(m[1]); if (u.includes(site) && u.includes(path) && !out.includes(u)) out.push(u) }
+    if (!out.length) throw new Error('none')
+    return out
+  })()
+  // whichever search engine answers first with results wins
+  try { return (await (Promise as any).any([ddg, bing])).slice(0, 3) } catch { return [] }
 }
 
 async function fromPages(source: SourceId, urls: string[], arabic: boolean, pick?: (lines: string[]) => string): Promise<Candidate[]> {
-  const out: Candidate[] = []
-  for (const u of urls.slice(0, 2)) {
+  const got = await Promise.all(urls.slice(0, 2).map(async (u) => {
     try {
-      const r = await httpGet(u)
-      if (r.status >= 400 || !r.body) continue
+      const r = await withTimeout(httpGet(u), 6000)
+      if (r.status >= 400 || !r.body) return null
       const lines = htmlLines(r.body)
       const text = (pick && pick(lines)) || extractLyrics(lines, arabic)
       const title = decode((r.body.match(/<title>([^<]*)<\/title>/i) || [])[1] || '').trim()
-      if (text) out.push({ source, title, url: u, text })
-    } catch { /* skip page */ }
-  }
-  return out
+      return text ? { source, title, url: u, text } as Candidate : null
+    } catch { return null }
+  }))
+  return got.filter((x): x is Candidate => !!x)
+}
+
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))])
 }
 
 /** Clean a video title into a lyrics search query. */
@@ -92,45 +99,71 @@ export function searchQuery(title: string, firstLine = ''): string {
   return t.length >= 4 ? t : firstLine.split(/\s+/).slice(0, 6).join(' ')
 }
 
-export async function findLyrics(a: Analysis, onStep?: (s: SourceId) => void): Promise<Candidate[]> {
+type Run = { at: number; list: Candidate[]; done: SourceId[]; promise: Promise<Candidate[]>; subs: Set<(l: Candidate[], d: SourceId[]) => void> }
+const runs = new Map<string, Run>()
+
+/**
+ * Search every source at the same time. Results arrive through onUpdate as soon as each source answers
+ * (already scored against the singing); slow sources are cut off after a few seconds. Results are kept
+ * for the session, so opening Find lyrics again is instant.
+ */
+export function findLyrics(a: Analysis, onStep?: (s: SourceId) => void, onUpdate?: (list: Candidate[], done: SourceId[]) => void): Promise<Candidate[]> {
+  const cur = runs.get(a.id)
+  if (cur && Date.now() - cur.at < 30 * 60_000) {
+    // already searching (or searched): join it — no second round of requests
+    if (onUpdate) { cur.subs.add(onUpdate); onUpdate(cur.list, cur.done); cur.promise.finally(() => cur.subs.delete(onUpdate)) }
+    return cur.promise
+  }
+  const run: Run = { at: Date.now(), list: [], done: [], promise: null as any, subs: new Set(onUpdate ? [onUpdate] : []) }
+  runs.set(a.id, run)
+  run.promise = searchAll(a, onStep, (l, d) => { run.list = l; run.done = d; run.subs.forEach((f) => f(l, d)) }).catch((e) => { runs.delete(a.id); throw e })
+  return run.promise
+}
+
+async function searchAll(a: Analysis, onStep?: (s: SourceId) => void, onUpdate?: (list: Candidate[], done: SourceId[]) => void): Promise<Candidate[]> {
   const heardText = (a.lyrics?.lines || []).map((l) => l.text).join('\n')
   const arabic = AR.test(heardText || a.song.title)
   const firstLine = a.lyrics?.lines?.[0]?.text || ''
   const q = searchQuery(a.song.title, firstLine)
   const qLine = firstLine.split(/\s+/).slice(0, 6).join(' ')
-  const all: Candidate[] = []
-  const step = async (s: SourceId, fn: () => Promise<Candidate[]>) => { onStep?.(s); try { all.push(...(await fn())) } catch { /* source unavailable */ } }
-
-  await step('library', async () => {
-    const hits = await api<{ title: string; text: string; source: string }[]>(`/api/lyrics_library?limit=3&q=${encodeURIComponent(q + ' ' + qLine)}`)
-    return hits.map((h) => ({ source: 'library' as const, title: h.title, url: '', text: h.text }))
-  })
+  const all: Candidate[] = heardText ? [{ source: 'ai', title: '', url: '', text: heardText, matched: 1, coverage: 1 }] : []
+  const done: SourceId[] = []
+  const emit = () => onUpdate?.(all.filter((c) => c.source !== 'youtube' || (c.matched ?? 0) >= 0.8), [...done])
+  const score = async (list: Candidate[]) => {
+    if (!list.length) return
+    try {
+      const sc = await api<{ matched: number; coverage: number }[]>(`/api/songs/${a.id}/lyrics/score`, { method: 'POST', body: JSON.stringify({ texts: list.map((c) => c.text) }) })
+      list.forEach((c, i) => { c.matched = sc[i]?.matched; c.coverage = sc[i]?.coverage })
+    } catch { /* unscored */ }
+  }
+  const sources: [SourceId, () => Promise<Candidate[]>][] = [
+    ['library', async () => {
+      const hits = await api<{ title: string; text: string; source: string }[]>(`/api/lyrics_library?limit=3&q=${encodeURIComponent(q + ' ' + qLine)}`)
+      return hits.map((h) => ({ source: 'library' as const, title: h.title, url: '', text: h.text }))
+    }],
+  ]
   const link = a.song.source_ref || ''
-  if (link.startsWith('http') && /youtu/.test(link)) {
-    await step('captions', async () => {
-      let subs: { lang: string; text: string }[] = [], desc = ''
-      if (isNative()) {
-        const info = await (await native()).info({ url: link })
-        desc = info.description || ''
-        for (const s of info.subtitles.filter((x) => !x.auto).slice(0, 3)) {
-          try { const r = await httpGet(s.url); subs.push({ lang: s.lang, text: vttText(r.body) }) } catch { /* skip */ }
-        }
-      } else if (!onDevice()) {
-        const r = await api<{ description: string; subtitles: { lang: string; text: string }[] }>(`/api/songs/${a.id}/lyrics/youtube`)
-        desc = r.description; subs = r.subtitles
-      }
-      const out: Candidate[] = subs.filter((s) => s.text.split('\n').length >= 3).map((s) => ({ source: 'captions' as const, title: `${s.lang}`, url: link, text: s.text }))
-      const d = extractLyrics(desc.split('\n').map((l) => l.trim()), arabic)
-      if (d) out.push({ source: 'youtube', title: '', url: link, text: d })
-      return out
-    })
-  }
+  if (link.startsWith('http') && /youtu/.test(link)) sources.push(['captions', async () => {
+    let subs: { lang: string; text: string }[] = [], desc = ''
+    if (isNative()) {
+      const info = await (await native()).info({ url: link })
+      desc = info.description || ''
+      subs = (await Promise.all(info.subtitles.filter((x) => !x.auto).slice(0, 3).map(async (st) => { try { return { lang: st.lang, text: vttText((await withTimeout(httpGet(st.url), 5000)).body) } } catch { return null } }))).filter((x): x is { lang: string; text: string } => !!x)
+    } else if (!onDevice()) {
+      const r = await api<{ description: string; subtitles: { lang: string; text: string }[] }>(`/api/songs/${a.id}/lyrics/youtube`)
+      desc = r.description; subs = r.subtitles
+    }
+    const out: Candidate[] = subs.filter((x) => x.text.split('\n').length >= 3).map((x) => ({ source: 'captions' as const, title: `${x.lang}`, url: link, text: x.text }))
+    const d = extractLyrics(desc.split('\n').map((l) => l.trim()), arabic)
+    if (d) out.push({ source: 'youtube', title: '', url: link, text: d })
+    return out
+  }])
   if (arabic) {
-    await step('sttakla', async () => fromPages('sttakla', await siteSearch('st-takla.org', q || qLine), true))
-    await step('taranim', async () => fromPages('taranim', await siteSearch('taranimarabia.org', q || qLine, '/song/'), true))
+    sources.push(['sttakla', async () => fromPages('sttakla', await siteSearch('st-takla.org', q || qLine), true)])
+    sources.push(['taranim', async () => fromPages('taranim', await siteSearch('taranimarabia.org', q || qLine, '/song/'), true)])
   }
-  await step('hymnary', async () => {
-    const r = await httpGet(`https://hymnary.org/search?qu=${encodeURIComponent((qLine || q) + ' in:texts')}`)
+  sources.push(['hymnary', async () => {
+    const r = await withTimeout(httpGet(`https://hymnary.org/search?qu=${encodeURIComponent((qLine || q) + ' in:texts')}`), 5000)
     const urls = [...new Set([...r.body.matchAll(/href="(\/text\/[^"#?]+)"/g)].map((m) => 'https://hymnary.org' + m[1]))]
     return fromPages('hymnary', urls, arabic, (lines) => {
       const i = lines.findIndex((l) => /^Representative Text/i.test(l))
@@ -138,25 +171,31 @@ export async function findLyrics(a: Analysis, onStep?: (s: SourceId) => void): P
       const j = lines.findIndex((l, k) => k > i && /^(Source:|Text Information|Notes:)/i.test(l))
       return lines.slice(i + 1, j > 0 ? j : i + 80).join('\n').replace(/\n{3,}/g, '\n\n').trim()
     })
-  })
-  if (!arabic) {
-    await step('lrclib', async () => {
-      const r = await httpGet(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`)
-      const js = JSON.parse(r.body || '[]') as { trackName: string; artistName: string; plainLyrics: string | null; id: number }[]
-      return js.filter((x) => x.plainLyrics).slice(0, 3).map((x) => ({ source: 'lrclib' as const, title: `${x.trackName} — ${x.artistName}`, url: `https://lrclib.net/api/get/${x.id}`, text: x.plainLyrics! }))
-    })
-  }
-  if (heardText) all.push({ source: 'ai', title: '', url: '', text: heardText })
-  // score everything against the singing
-  if (all.length) {
+  }])
+  if (!arabic) sources.push(['lrclib', async () => {
+    const r = await withTimeout(httpGet(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`), 5000)
+    const js = JSON.parse(r.body || '[]') as { trackName: string; artistName: string; plainLyrics: string | null; id: number }[]
+    return js.filter((x) => x.plainLyrics).slice(0, 3).map((x) => ({ source: 'lrclib' as const, title: `${x.trackName} — ${x.artistName}`, url: `https://lrclib.net/api/get/${x.id}`, text: x.plainLyrics! }))
+  }])
+  emit()
+  await Promise.all(sources.map(async ([id, fn]) => {
+    onStep?.(id)
     try {
-      const sc = await api<{ matched: number; coverage: number }[]>(`/api/songs/${a.id}/lyrics/score`, { method: 'POST', body: JSON.stringify({ texts: all.map((c) => c.text) }) })
-      all.forEach((c, i) => { c.matched = sc[i]?.matched; c.coverage = sc[i]?.coverage })
-    } catch { /* no scores */ }
-  }
-  // the description is only trusted when it really matches (≥ 80%)
+      const got = await withTimeout(fn(), id === 'library' ? 3000 : 9000)
+      await score(got)
+      all.splice(all.length - (heardText ? 1 : 0), 0, ...got) // keep "what the AI heard" last
+    } catch { /* source slow or offline */ }
+    done.push(id)
+    emit()
+  }))
   return all.filter((c) => c.source !== 'youtube' || (c.matched ?? 0) >= 0.8)
 }
+
+/** Start searching in the background (e.g. while the user is still on the Check screen). */
+export function prefetchLyrics(a: Analysis) { findLyrics(a).catch(() => {}) }
+
+/** Forget results after the lyrics changed. */
+export function clearLyricsSearch(id: string) { runs.delete(id) }
 
 export function vttText(vtt: string): string {
   const out: string[] = []

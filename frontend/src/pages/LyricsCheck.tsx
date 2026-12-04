@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Analysis, api, LyLine, Seg } from '../api'
 import { display, label as toLabel, safeParse, SHARPS } from '../chords'
 import { sectionName, t } from '../i18n'
-import { Candidate, findLyrics, matchPct, SOURCE_NAME, SourceId, tier } from '../lyricsSources'
+import { Candidate, clearLyricsSearch, findLyrics, matchPct, prefetchLyrics, SOURCE_NAME, SourceId, tier } from '../lyricsSources'
 import { buildLines, isArabicSong } from '../songModel'
 import { cachedTranslation, translateLines } from '../translate'
 import { arabicLetters } from '../songModel'
@@ -50,6 +50,7 @@ export function CheckSong({ a, segs, shown, nm, time, playing, seek, toggle, onC
   const cur = (() => { let k = -1; lines.forEach((l, i) => { if (l.start <= time + 0.05) k = i }); return k })()
   const wordAt = (start: number) => words.find((w) => Math.abs(w.start - start) < 0.001)
   const chordsLocked = !!a.locks?.chords
+  useEffect(() => { prefetchLyrics(a) }, [a.id])
 
   const setChord = async (segIdx: number, shownLabel: string) => {
     setBusy(true)
@@ -134,17 +135,17 @@ function QuickChord({ seg, shown, busy, onPick, onClose }: { seg: Seg; shown: (l
 
 // ------------------------------------------------------------------ Find lyrics
 export function FindLyrics({ a, onClose, onChanged, onManual }: Common & { onManual: () => void }) {
-  const [step, setStep] = useState<SourceId | ''>('library')
   const [done, setDone] = useState<SourceId[]>([])
-  const [cands, setCands] = useState<Candidate[] | null>(null)
+  const [cands, setCands] = useState<Candidate[]>([])
+  const [finished, setFinished] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const sortC = (c: Candidate[]) => [...c].sort((x, y) => (x.source === 'ai' ? 1 : 0) - (y.source === 'ai' ? 1 : 0) || matchPct(y) - matchPct(x))
   useEffect(() => {
     let live = true
-    let prev: SourceId | '' = ''
-    findLyrics(a, (s) => { if (!live) return; if (prev) setDone((d) => [...d, prev as SourceId]); prev = s; setStep(s) })
-      .then((c) => { if (live) { setCands(c.sort((x, y) => (x.source === 'ai' ? 1 : 0) - (y.source === 'ai' ? 1 : 0) || matchPct(y) - matchPct(x))); setStep('') } })
+    findLyrics(a, undefined, (l, d) => { if (live) { setCands(sortC(l)); setDone(d) } })
+      .then((c) => { if (live) { setCands(sortC(c)); setFinished(true) } })
       .catch((e) => live && setErr(e.message))
     return () => { live = false }
   }, [a.id])
@@ -153,15 +154,16 @@ export function FindLyrics({ a, onClose, onChanged, onManual }: Common & { onMan
     try {
       if (c.source === 'ai') await api(`/api/songs/${a.id}/lyrics/restore`, { method: 'POST' }).catch(() => {})
       else await api(`/api/songs/${a.id}/lyrics`, { method: 'PUT', body: JSON.stringify({ text: c.text, source: c.source, url: c.url }) })
+      clearLyricsSearch(a.id)
       onChanged()
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
   const order: SourceId[] = ['library', 'captions', 'sttakla', 'taranim', 'hymnary', 'lrclib']
   return <Overlay title={t('Find lyrics')} sub={a.song.title} onClose={onClose} foot={<button className="n-btn block" onClick={onManual}>{t('Paste, import a file or share from another app')}</button>}>
-    {!cands && <div className="ly-steps">{order.map((s) => <div key={s} className={done.includes(s) ? 'done' : step === s ? 'now' : ''}><i />{t(SOURCE_NAME[s])}</div>)}</div>}
+    <div className="ly-srcchips">{order.filter((s) => s !== 'lrclib' || !isArabicSong(a)).filter((s) => !(isArabicSong(a) ? false : ['sttakla', 'taranim'].includes(s))).map((s) => <span key={s} className={done.includes(s) || finished ? 'done' : 'now'}><i />{t(SOURCE_NAME[s])}</span>)}</div>
     {err && <div className="n-err">{err}</div>}
-    {cands && !cands.length && <div className="card">{t('No lyrics found online for this song. Paste them or import a file.')}</div>}
-    {cands?.map((c, i) => {
+    {finished && !cands.some((c) => c.source !== 'ai') && <div className="card">{t('No lyrics found online for this song. Paste them or import a file.')}</div>}
+    {cands.map((c, i) => {
       const pct = matchPct(c)
       const lines = c.text.split('\n').filter(Boolean)
       return <div key={i} className={'ly-cand' + (i === 0 && c.source !== 'ai' && pct >= 80 ? ' best' : '')}>

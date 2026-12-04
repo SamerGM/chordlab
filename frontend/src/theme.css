@@ -698,3 +698,8 @@ button.n-mbpm { justify-content: center; }
 .sh-view .section-pill { background: rgba(255, 181, 71, .15); color: #FFB547; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: .7em; }
 .sh-view .picker { background: var(--panel); border: 1px solid #FFB547; border-radius: 16px; }
 .n-mbpm-in::-webkit-outer-spin-button, .n-mbpm-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; } .n-mbpm-in { -moz-appearance: textfield; }
+.ly-srcchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ly-srcchips span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.ly-srcchips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #FFB547; border-top-color: transparent; animation: lyspin .8s linear infinite; }
+.ly-srcchips .done { color: var(--text); }
+.ly-srcchips .done i { animation: none; background: #FFB547; border-color: #FFB547; }
