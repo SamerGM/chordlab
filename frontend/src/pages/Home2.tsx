@@ -67,9 +67,8 @@ export function HomePage() {
       <div className="n-hero">{t('Get the chords of any song')}</div>
       <div className="n-ways">
         <a className="n-way main btn" href="#/find"><span className="wi"><I.youtube /></span><span><b style={{ display: 'block' }}>{t('YouTube and links')}</b><span>{t('Search YouTube or SoundCloud, or paste any link')}</span></span><span className="arrow">›</span></a>
-        <a className="n-way btn" href="#/live"><span className="wi" style={{ color: '#7DD3FC' }}><I.live /></span><b>{t('Listen live')}</b><span>{t('Chords from the mic as music plays')}</span></a>
+        <a className="n-way btn" href="#/live"><span className="wi" style={{ color: '#7DD3FC' }}><I.live /></span><b>{t('Listen & sing')}</b><span>{t('Chords from your instrument or voice')}</span></a>
         <button className="n-way" onClick={() => file.current?.click()}><span className="wi" style={{ color: '#FDBA74' }}><I.file /></span><b>{t('My files')}</b><span>{t('Songs and videos on this phone')}</span></button>
-        <a className="n-way btn" href="#/sing"><span className="wi" style={{ color: '#E9A8F2' }}><I.sing /></span><b>{t('Sing a melody')}</b><span>{t('Hum it, get chords that fit')}</span></a>
         <a className="n-way btn" href="#/sheets"><span className="wi" style={{ color: '#FFB547' }}><I.sheet /></span><b>{t('Chord sheets')}</b><span>{t('Write or paste lyrics with chords')}</span></a>
       </div>
       <input ref={file} type="file" accept="audio/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setPicked(f); e.target.value = '' }} />

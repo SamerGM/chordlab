@@ -38,6 +38,18 @@ export function keyChords(root: number, minor: boolean) {
   out.push({ root: (root + 7) % 12, q: '7', deg: 4 })
   return out
 }
+function fitChords(recent: number[], root: number, minor: boolean): { root: number; q: string; score: number }[] {
+  const total = recent.reduce((a, b) => a + b, 0)
+  if (total < 0.15) return []
+  return keyChords(root, minor).map((c) => {
+    const pcs = TRIAD[c.q].map((i) => (c.root + i) % 12)
+    let sc = 0
+    for (let pc = 0; pc < 12; pc++) sc += pcs.includes(pc) ? recent[pc] * (pc === c.root ? 1.3 : 1) : -0.6 * recent[pc]
+    sc += c.deg === 0 ? 0.05 * total : 0
+    if (c.q === '7') sc -= 0.1 * total
+    return { root: c.root, q: c.q, score: sc }
+  }).sort((a, b) => b.score - a.score)
+}
 function fitChord(recent: number[], root: number, minor: boolean) {
   const total = recent.reduce((a, b) => a + b, 0)
   if (total < 0.15) return null
@@ -63,12 +75,13 @@ export function SingPage() {
   )
 }
 
-function LiveSing() {
+export function LiveSing() {
   const s = useSettings()
   const [on, setOn] = useState(false)
   const [note, setNote] = useState<{ midi: number; cents: number } | null>(null)
   const [hist, setHist] = useState<number[]>(Array(12).fill(0))
   const [chord, setChord] = useState<string>('')
+  const [alts, setAlts] = useState<string[]>([])
   const [history, setHistory] = useState<string[]>([])
   const [accomp, setAccomp] = useState(false)
   const [instr, setInstr] = useState(false)
@@ -129,6 +142,7 @@ function LiveSing() {
           const f = histRef.current.reduce((a, b) => a + b, 0) > 3 ? fitChord(rc, k.root, k.minor) : null
           const nm = s.flatsOverride === 'flats' || (s.flatsOverride !== 'sharps' && isFlatKey(k.root, k.minor)) ? FLATS : SHARPS
           const label = f ? nm[f.root] + f.q : ''
+          if (histRef.current.reduce((a, b) => a + b, 0) > 3) setAlts(fitChords(rc, k.root, k.minor).slice(1, 3).map((x) => nm[x.root] + x.q))
           if (label !== cand.current) { cand.current = label; candSince.current = now }
           if (label && label !== lastChord.current && now - candSince.current > 500) {
             lastChord.current = label; setChord(label); setHistory((h) => [...h.slice(-15), label])
@@ -159,10 +173,10 @@ function LiveSing() {
     const lo = Math.round(mid) - 12, hi = lo + 24
     for (let m = lo; m <= hi; m++) {
       const y = H - ((m - lo) / (hi - lo)) * H
-      g.strokeStyle = m % 12 === 0 ? '#555' : '#2a2a2e'; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke()
-      if (m % 12 === 0 || haveKeyRef(m)) { g.fillStyle = '#777'; g.font = '10px sans-serif'; g.fillText(noteName(m, flats), 2, y - 2) }
+      g.strokeStyle = m % 12 === 0 ? '#3A4560' : '#1A2133'; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke()
+      if (m % 12 === 0 || haveKeyRef(m)) { g.fillStyle = '#8A94AD'; g.font = '10px sans-serif'; g.fillText(noteName(m, flats), 2, y - 2) }
     }
-    g.strokeStyle = '#f59e0b'; g.lineWidth = 3; g.beginPath()
+    g.strokeStyle = '#FFB547'; g.lineWidth = 3; g.beginPath()
     let pen = false, prev: number | null = null
     trace.current.forEach((v, i) => { const x = (i / 300) * W; if (v === null || v < lo - 1 || v > hi + 1 || (prev !== null && Math.abs(v - prev) > 9)) { pen = false; prev = v; return } prev = v; const y = H - ((v - lo) / (hi - lo)) * H; if (pen) g.lineTo(x, y); else g.moveTo(x, y); pen = true })
     g.stroke()
@@ -172,40 +186,29 @@ function LiveSing() {
   const reset = () => { histRef.current = Array(12).fill(0); setHist(Array(12).fill(0)); setHistory([]); setChord(''); lastChord.current = ''; trace.current = [] }
   const maxH = Math.max(...hist, 0.001)
   return (
-    <div className="card">
-      <div className="row wrap">
-        {!on ? <button className="primary" onClick={start}>🎤 {t('Start singing')}</button> : <button onClick={stop}>■ {t('Stop')}</button>}
-        <button onClick={reset}>↺ {t('Reset key')}</button>
-        <label className="chk"><input type="checkbox" checked={accomp} disabled={on} onChange={(e) => setAccomp(e.target.checked)} /> {t('Play the chords along (use headphones)')}</label>
-        <label className="chk"><input type="checkbox" checked={instr} disabled={on} onChange={(e) => setInstr(e.target.checked)} /> {t('Also detect chords from my instrument')}</label>
+    <div className="sg">
+      <div className="sg-top">
+        <div className="sg-box"><span>{t('You sing')}</span><b className={note && Math.abs(note.cents) < 15 ? 'ok' : ''}>{note ? noteName(note.midi, flats) : '–'}</b><small>{note ? `${note.cents > 0 ? '+' : ''}${note.cents}¢` : t('sing a note')}</small></div>
+        <div className="sg-box"><span>{t('Key')}</span><b>{haveKey ? `${display(names[key.root], flats)}${key.minor ? 'm' : ''}` : '…'}</b><small>{haveKey ? `${t(key.minor ? 'minor' : 'major')} · ${Math.min(100, Math.round(key.margin * 400 + key.score * 50))}%` : t('listening…')}</small></div>
+        <div className="sg-box now"><span>{t('Chord that fits')}</span><b>{chord ? display(chord, flats) : '–'}</b><small>{alts.length ? `${t('or')} ${alts.map((x) => display(x, flats)).join(' · ')}` : instr && instChord ? `${t('Instrument')}: ${display(instChord, flats)}` : ' '}</small></div>
       </div>
-      {err && <div className="err">{err}</div>}
-      <div className="sing-grid">
-        <div className="sing-note">
-          <div className="big-note">{note ? noteName(note.midi, flats) : '—'}</div>
-          <div className={'cents ' + (note && Math.abs(note.cents) < 15 ? 'good' : '')}>{note ? `${note.cents > 0 ? '+' : ''}${note.cents}¢` : t('sing a note')}</div>
-        </div>
-        <div className="sing-key">
-          <div className="muted small">{t('Key / scale')}</div>
-          <div className="big-key">{haveKey ? `${display(names[key.root], flats)} ${t(key.minor ? 'minor' : 'major')}` : t('listening…')}</div>
-          {haveKey && <div className="muted small">{t('confidence')} {Math.min(100, Math.round(key.margin * 400 + key.score * 50))}%</div>}
-          {haveKey && <div className="scale-notes">{scale.map((pc, i) => <span key={i} className={i === 0 ? 'tonic' : ''}>{display(names[pc], flats)}</span>)}</div>}
-        </div>
-        <div className="sing-chord">
-          <div className="muted small">{t('Chord that fits')}</div>
-          <div className="big-chord">{chord ? display(chord, flats) : '—'}</div>
-          {instr && <div className="muted small">{t('Instrument')}: <b>{instChord ? display(instChord, flats) : '—'}</b></div>}
-        </div>
+      <canvas ref={canvas} width={900} height={220} className="sg-trace" />
+      {haveKey && <div className="sg-scale">{scale.map((pc, i) => <span key={i} className={i === 0 ? 'tonic' : ''}>{display(names[pc], flats)}</span>)}</div>}
+      {haveKey && <><div className="n-h2">{t('Chords in this key')}</div><div className="sg-chords">{keyChords(key.root, key.minor).map((c, i) => <span key={i} className={names[c.root] + c.q === chord ? 'on' : ''}>{display(names[c.root] + c.q, flats)}</span>)}</div></>}
+      {history.length > 0 && <><div className="n-h2">{t('Progression so far')}</div><div className="sg-prog">{history.map((h, i) => <b key={i}>{display(h, flats)}</b>)}</div></>}
+      <label className="n-toggle"><span className="n-grow">{t('Play the chords along')}<div className="n-small n-muted">{t('Use headphones')}</div></span><button disabled={on} className={'n-switch' + (accomp ? ' on' : '')} onClick={() => setAccomp(!accomp)} /></label>
+      <label className="n-toggle"><span className="n-grow">{t('Also detect chords from my instrument')}</span><button disabled={on} className={'n-switch' + (instr ? ' on' : '')} onClick={() => setInstr(!instr)} /></label>
+      {err && <div className="n-err">{err}</div>}
+      <div className="n-row" style={{ gap: 8, marginTop: 10 }}>
+        <button className="primary n-btn n-grow" onClick={on ? stop : start}>{on ? t('Stop') : t('Start singing')}</button>
+        <button className="n-btn" onClick={reset}>{t('Reset key')}</button>
       </div>
-      <canvas ref={canvas} width={900} height={200} className="pitch-trace" />
-      <div className="pc-hist">{hist.map((v, i) => <div key={i} className={scale.includes(i) && haveKey ? 'in' : ''}><i style={{ height: `${(v / maxH) * 100}%` }} /><span>{display(names[i], flats)}</span></div>)}</div>
-      {haveKey && <div className="row wrap"><span className="muted small">{t('Chords in this key')}:</span>{keyChords(key.root, key.minor).map((c, i) => <span key={i} className={'chip cc' + (names[c.root] + c.q === chord ? ' on' : '')}>{display(names[c.root] + c.q, flats)}</span>)}</div>}
-      {history.length > 0 && <div className="row wrap"><span className="muted small">{t('Progression so far')}:</span> <b>{history.map((h) => display(h, flats)).join(' → ')}</b></div>}
+      <div className="sg-hist">{hist.map((v, i) => <div key={i} className={scale.includes(i) && haveKey ? 'in' : ''}><i style={{ height: `${(v / maxH) * 100}%` }} /><span>{display(names[i], flats)}</span></div>)}</div>
     </div>
   )
 }
 
-function RecordSing() {
+export function RecordSing() {
   const [bpm, setBpm] = useState(90)
   const [bpb, setBpb] = useState(4)
   const [cpb, setCpb] = useState(1)
@@ -259,24 +262,22 @@ function RecordSing() {
   useEffect(() => () => { clearTimeout(timer.current); stream.current?.getTracks().forEach((x) => x.stop()) }, [])
 
   return (
-    <div className="card">
-      <p className="muted">{t('Sing (or hum) a melody over the click. ChordLab transcribes it, finds the key and scale, writes chords under it and makes a lead sheet you can print.')}</p>
-      <div className="row wrap">
-        <label>{t('Title')} <input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label>BPM <input type="number" min={40} max={220} value={bpm} onChange={(e) => setBpm(+e.target.value || 90)} style={{ width: 70 }} /></label>
-        <label>{t('Beats per bar')} <select value={bpb} onChange={(e) => setBpb(+e.target.value)}>{[2, 3, 4, 6].map((x) => <option key={x}>{x}</option>)}</select></label>
-        <label>{t('Chords per bar')} <select value={cpb} onChange={(e) => setCpb(+e.target.value)}><option value={1}>1</option><option value={2}>2</option></select></label>
-      </div>
-      <div className="rec-box">
-        {state === 'idle' && <button className="primary big" onClick={begin}>⏺ {t('Record')}</button>}
+    <div className="sg">
+      <p className="n-small n-muted" style={{ marginTop: 0 }}>{t('Sing or hum a melody over the click. Chord Lab writes it out with the key, chords for every bar and a lead sheet you can print.')}</p>
+      <input className="n-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Title')} dir="auto" />
+      <div className="ex-row"><span>{t('Tempo')}</span><div className="ex-step"><button onClick={() => setBpm(Math.max(40, bpm - 5))}>−</button><span>{bpm} BPM</span><button onClick={() => setBpm(Math.min(220, bpm + 5))}>+</button></div></div>
+      <div className="ex-row"><span>{t('Beats per bar')}</span><div className="n-seg">{[2, 3, 4, 6].map((x) => <button key={x} className={bpb === x ? 'on acc' : ''} onClick={() => setBpb(x)}>{x}</button>)}</div></div>
+      <div className="ex-row"><span>{t('Chords per bar')}</span><div className="n-seg">{[1, 2].map((x) => <button key={x} className={cpb === x ? 'on acc' : ''} onClick={() => setCpb(x)}>{x}</button>)}</div></div>
+      <div className="sg-rec">
+        {state === 'idle' && <button className="sg-recbtn" onClick={begin}><i />{t('Record')}</button>}
         {(state === 'count' || state === 'rec') && <>
-          <div className={'rec-beat ' + state}>{state === 'count' ? `${t('Count-in')} ${beat}` : `● ${t('Recording')} · ${beat}`}</div>
-          <button className="big" onClick={finish} disabled={state === 'count'}>■ {t('Stop and analyse')}</button>
+          <div className={'sg-beat ' + state}>{state === 'count' ? `${t('Count-in')} ${beat}` : `● ${t('Recording')} · ${beat}`}</div>
+          <button className="primary n-btn" onClick={finish} disabled={state === 'count'}>■ {t('Stop and write it out')}</button>
         </>}
-        {state === 'upload' && <div className="muted">{t('Analysing your melody…')}</div>}
+        {state === 'upload' && <div className="n-muted">{t('Writing out your melody…')}</div>}
       </div>
-      <p className="muted small">{t('Tip: use headphones so the click is not recorded. One bar of count-in is played before recording starts.')}</p>
-      {err && <div className="err">{err}</div>}
+      <p className="n-small n-muted">{t('Tip: use headphones so the click is not recorded. One bar of count-in plays first.')}</p>
+      {err && <div className="n-err">{err}</div>}
     </div>
   )
 }

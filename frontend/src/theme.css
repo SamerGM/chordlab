@@ -649,3 +649,51 @@ button.n-mbpm { justify-content: center; }
 .n-mbpm-in { width: 160px; text-align: center; background: var(--panel); border: 2px solid #FFB547; border-radius: 16px; color: var(--text); }
 .n-tap.hit { background: rgba(255, 181, 71, .3); transform: scale(.98); }
 .n-msounds { display: flex; flex-wrap: wrap; gap: 6px; }
+/* ================= Listen (instrument / voice / record) ================= */
+.lst-modes { margin-bottom: 8px; }
+.lst-modes button { gap: 5px; }
+.sg-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sg-box { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
+.sg-box span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.sg-box b { font-size: 30px; line-height: 1.15; }
+.sg-box b.ok { color: #FFB547; }
+.sg-box small { font-size: 11.5px; color: var(--muted); min-height: 1.2em; }
+.sg-box.now { border-color: #FFB547; }
+.sg-box.now b { color: #FFB547; }
+.sg-trace { width: 100%; height: 150px; border-radius: 16px; background: #0A0F1B; margin: 10px 0 6px; display: block; }
+.sg-scale { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.sg-scale span { padding: 3px 9px; border-radius: 999px; background: var(--panel); font-size: 13px; }
+.sg-scale .tonic { background: #FFB547; color: #1A1206; font-weight: 700; }
+.sg-chords { display: flex; flex-wrap: wrap; gap: 6px; }
+.sg-chords span { padding: 6px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-weight: 700; }
+.sg-chords span.on { border-color: #FFB547; color: #FFB547; }
+.sg-prog { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 17px; }
+.sg-prog b:not(:last-child)::after { content: ' →'; color: var(--muted); font-weight: 400; }
+.sg-hist { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; height: 70px; margin-top: 14px; align-items: end; }
+.sg-hist div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.sg-hist i { width: 100%; background: #26304A; border-radius: 3px 3px 0 0; min-height: 2px; }
+.sg-hist .in i { background: rgba(255, 181, 71, .6); }
+.sg-hist span { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+.sg-rec { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 0; }
+.sg-recbtn { flex-direction: column; gap: 8px; background: none; border: none; color: var(--text); font-weight: 700; }
+.sg-recbtn i { width: 78px; height: 78px; border-radius: 50%; background: #FF5A5A; box-shadow: 0 0 0 6px rgba(255, 90, 90, .2); }
+.sg-beat { font-size: 22px; font-weight: 800; }
+.sg-beat.rec { color: #FF5A5A; }
+.sg-beat.count { color: #FFB547; }
+/* ================= Chord sheets ================= */
+.sh-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sh-actions .n-btn { justify-content: center; padding: 14px 10px; }
+.sh-prev { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; min-height: 240px; margin-bottom: 10px; }
+.sh-line { display: flex; flex-wrap: wrap; margin-bottom: 6px; }
+.sh-tok { display: inline-flex; flex-direction: column; margin-inline-end: .35em; }
+.sh-tok b { color: #FFB547; font-size: 13px; min-height: 17px; }
+.sh-tok span { font-size: 17px; }
+.sh-tools { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
+.sh-meta { display: grid; grid-template-columns: 1fr 1fr 110px; gap: 6px; }
+.sh-meta .n-input { margin-bottom: 0; }
+.n-iconbtn.on { box-shadow: inset 0 0 0 1.5px #FFB547; color: #FFB547; }
+.sh-view .paper { border-radius: 16px; padding: 18px 16px; }
+.sh-view.theme-dark .paper { background: #0A0F1B !important; }
+.sh-view .chip-c { font-weight: 800; }
+.sh-view .section-pill { background: rgba(255, 181, 71, .15); color: #FFB547; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: .7em; }
+.sh-view .picker { background: var(--panel); border: 1px solid #FFB547; border-radius: 16px; }

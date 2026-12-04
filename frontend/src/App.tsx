@@ -15,7 +15,7 @@ import { HomePage, LibraryPage } from './pages/Home2'
 import { FindPage, GettingPage } from './pages/Find'
 import Song2 from './pages/Song2'
 import ExportPage from './pages/Export'
-import { LivePage2, TunerPage2 } from './pages/Live2'
+import { ListenPage, TunerPage2 } from './pages/Live2'
 import { SharedLyrics } from './pages/LyricsCheck'
 import { listenShares, SharedItem } from './lyricsSources'
 import { MetronomePage } from './pages/Metronome'
@@ -44,7 +44,7 @@ export default function App() {
   return <AppInner key={lang} />
 }
 
-const NAV: [string, string, keyof typeof I][] = [['#/', 'Home', 'home'], ['#/live', 'Live', 'live'], ['#/library', 'Library', 'library'], ['#/play', 'Play', 'play'], ['#/tools', 'Tools', 'tools']]
+const NAV: [string, string, keyof typeof I][] = [['#/', 'Home', 'home'], ['#/live', 'Listen', 'live'], ['#/library', 'Library', 'library'], ['#/play', 'Play', 'play'], ['#/tools', 'Tools', 'tools']]
 
 function AppInner() {
   const hash = useHash()
@@ -104,11 +104,11 @@ function AppInner() {
         {page === 'classic' && arg && <div className="app"><SongPage key={arg} id={arg} /></div>}
         {page === 'export' && arg && <ExportPage key={route} songId={arg !== 'setlist' ? arg : undefined} setlistId={arg === 'setlist' ? arg2 : undefined} query={query} />}
         {page === 'tools' && <ToolsHub />}
-        {page === 'sheets' && <Legacy title="Chord sheets" back="#/tools"><SheetsPage go={go} /></Legacy>}
+        {page === 'sheets' && <div className="n-legacy"><SheetsPage go={go} /></div>}
         {page === 'play' && <div className="app"><InstrumentsPage /></div>}
-        {page === 'sing' && <Legacy title="Sing a melody" back="#/"><SingPage /></Legacy>}
-        {page === 'sheet' && arg && <Legacy title="Chord sheet" back="#/sheets"><SheetView key={arg} id={arg} go={go} /></Legacy>}
-        {page === 'live' && <LivePage2 />}
+        {page === 'sing' && <ListenPage key={route} mode="voice" />}
+        {page === 'sheet' && arg && <div className="n-legacy"><SheetView key={arg} id={arg} go={go} /></div>}
+        {page === 'live' && <ListenPage key={route} mode={query.get('mode') || undefined} />}
         {page === 'tuner' && <TunerPage2 />}
         {page === 'metronome' && <MetronomePage />}
         {page === 'finder' && <ChordFinderPage />}
