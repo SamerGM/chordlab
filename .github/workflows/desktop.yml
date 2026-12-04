@@ -79,9 +79,11 @@ jobs:
           "$APPEXE" --headless &
           for i in $(seq 1 120); do [ -f "$DATA/running.txt" ] && break; sleep 2; done
           URL=$(cat "$DATA/running.txt"); echo "app at $URL"
-          curl -sf "$URL/api/health"; echo
+          OK=0; for i in $(seq 1 60); do if curl -sf "$URL/api/health"; then OK=1; echo; break; fi; echo "waiting for the app ($i): $(curl -s -o /dev/null -w '%{http_code}' "$URL/api/health")"; sleep 3; done
+          if [ $OK = 0 ]; then curl -s "$URL/api/health"; tail -80 "$DATA/chordlab.log" || true; exit 1; fi
           FF=$(ls desktop/build/bin/ffmpeg*); "$FF" -v error -y -ss 60 -t 30 -i samples/example.mp3 clip.mp3
-          ID=$(curl -sf -F file=@clip.mp3 "$URL/api/songs/upload" | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
+          UP=$(curl -s -w '\n%{http_code}' -F file=@clip.mp3 "$URL/api/songs/upload"); echo "$UP" | tail -c 400
+          ID=$(echo "$UP" | head -n 1 | python -c "import sys,json;print(json.load(sys.stdin)['id'])")
           T0=$(date +%s)
           for i in $(seq 1 150); do
             S=$(curl -sf "$URL/api/songs/$ID" | python -c "import sys,json;d=json.load(sys.stdin);print(d['state'],d['progress'],d['stage'])")
