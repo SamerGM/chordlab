@@ -182,3 +182,59 @@ def word_times(text: str, lyrics: dict | None, chords: list[dict], duration: flo
         times = [None] * len(user_words)
     timed = _interpolate(times, lo, hi)
     return {"times": [[round(a, 3), round(b, 3)] for a, b in timed], "mode": mode, "matched": round(matched, 3)}
+
+
+def score_text(text: str, lyrics: dict | None) -> dict:
+    """How well a lyrics text matches what is sung: share of its words found in the transcription, in order."""
+    lines = parse_text(text)
+    user_words = [w for ln in lines if ln["kind"] == "lyric" for w in ln["words"]]
+    heard = [w for ln in (lyrics or {}).get("lines", []) for w in ln["words"]]
+    if not user_words:
+        return {"matched": 0.0, "coverage": 0.0, "words": 0}
+    if not heard:
+        return {"matched": 0.0, "coverage": 0.0, "words": len(user_words)}
+    _, matched = align_words(user_words, heard)
+    # coverage: share of the sung words the text accounts for (a short excerpt can't score 100%)
+    _, cover = align_words([w["word"] for w in heard], [{"word": w, "start": 0, "end": 0} for w in user_words])
+    return {"matched": round(matched, 3), "coverage": round(cover, 3), "words": len(user_words)}
+
+
+def timed_lines(text: str, lyrics: dict | None, chords: list[dict], duration: float, source: str = "user") -> dict:
+    """User / imported lyrics laid on the song's timeline, in the same shape as a transcription.
+
+    Words found in the singing get their real times; the rest are spread between them and marked ``est``
+    so the app can show them as unsure.
+    """
+    lines = parse_text(text)
+    user_words = [w for ln in lines if ln["kind"] == "lyric" for w in ln["words"]]
+    heard = [w for ln in (lyrics or {}).get("lines", []) for w in ln["words"]]
+    sounding = [c for c in chords if not Chord.parse(c["label"]).is_none]
+    lo = (heard[0]["start"] if heard else (sounding[0]["start"] if sounding else 0.0))
+    hi = (heard[-1]["end"] if heard else (sounding[-1]["end"] if sounding else duration or 1.0))
+    times, matched = align_words(user_words, heard) if heard else ([None] * len(user_words), 0.0)
+    if matched < 0.15:
+        times = [None] * len(user_words)
+    timed = _interpolate(times, lo, hi)
+    out, k, section = [], 0, None
+    last = 0.0
+    for ln in lines:
+        if ln["kind"] == "section":
+            section = ln["text"]
+            continue
+        if ln["kind"] != "lyric" or not ln["words"]:
+            continue
+        ws = []
+        for w in ln["words"]:
+            a, b = timed[k]
+            a = max(a, last)
+            b = max(b, a + 0.05)
+            ws.append({"start": round(a, 3), "end": round(b, 3), "word": w, **({} if times[k] else {"est": True})})
+            last = a
+            k += 1
+        line = {"start": ws[0]["start"], "end": ws[-1]["end"], "text": " ".join(ln["words"]), "words": ws}
+        if section:
+            line["section"] = section
+            section = None
+        out.append(line)
+    lang = (lyrics or {}).get("language") or ("ar" if re.search(r"[؀-ۿ]", text) else "en")
+    return {"language": lang, "source": source, "matched": round(matched, 3), "lines": out}

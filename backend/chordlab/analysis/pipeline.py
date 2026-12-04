@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import numpy as np
 import time
 from pathlib import Path
 from typing import Callable
@@ -87,6 +88,11 @@ def stage_chords(song: Song) -> None:
     y, sr = _mono(song)
     a = song.load("audio")
     probs, spf = chords_btc.frame_probabilities(y, sr, a.get("tuning", 0.0))
+    try:
+        np.save(song.dir / "probs_mix.npy", probs.astype(np.float32))
+        (song.dir / "probs_spf.txt").write_text(str(spf))
+    except Exception:  # noqa: BLE001
+        pass
     b = song.load("beats", {})
     segs = chords_btc.decode_beats(probs, spf, b.get("beats", []), a["duration"]) if b.get("beats") \
         else chords_btc.decode_frames(probs, spf)
@@ -106,10 +112,42 @@ def stage_refine(song: Song) -> None:
     song.save("chords", refine.refine_all(raw, notes, bass))
 
 
+def _redecode(song: Song, probs: np.ndarray, spf: float) -> None:
+    """Decode chords again from (blended / key-weighted) probabilities and refine with the notes."""
+    b = song.load("beats", {})
+    a = song.load("audio") or {}
+    if not b.get("beats") or not a.get("duration"):
+        return
+    song.save("chords_raw", chords_btc.decode_beats(probs, spf, b["beats"], a["duration"]))
+    stage_refine(song)
+
+
+def _probs(song: Song) -> tuple[np.ndarray | None, float]:
+    for name in ("probs_blend.npy", "probs_mix.npy", "probs.npy"):
+        f = song.dir / name
+        if f.exists():
+            try:
+                spf_f = song.dir / "probs_spf.txt"
+                spf = float(spf_f.read_text()) if spf_f.exists() else 2048 / 22050
+                return np.load(f), spf
+            except Exception:  # noqa: BLE001
+                return None, 0.0
+    return None, 0.0
+
+
 def stage_key(song: Song) -> None:
     chords = song.load("chords") or song.load("chords_raw")
     b = song.load("beats", {})
     k = keymod.detect_key(chords)
+    # accuracy: second pass that gently favours chords of the detected key (only when the key is clear)
+    probs, spf = _probs(song)
+    if probs is not None and k.get("confidence", 0) >= 0.5 and "root" in k:
+        try:
+            _redecode(song, chords_btc.key_prior(probs, k["root"], k["mode"]), spf)
+            chords = song.load("chords") or chords
+            k = keymod.detect_key(chords)
+        except Exception:  # noqa: BLE001 - keep the first pass if anything goes wrong
+            pass
     k["regions"] = keymod.local_keys(chords, b.get("downbeats", []))
     song.save("key", k)
 
@@ -164,6 +202,22 @@ def stage_refine_stems(song: Song) -> None:
     acc = stems.accompaniment(paths, song.dir / "accompaniment.wav")
     if acc:
         stage_notes(song, "accompaniment.wav", "notes_acc")
+        # accuracy: detect chords again on the music without vocals and blend with the full-mix pass
+        try:
+            import librosa
+            mix, spf = _probs(song)
+            ya, _ = librosa.load(str(acc), sr=22050, mono=True)
+            pa, spf_a = chords_btc.frame_probabilities(ya, 22050, (song.load("audio") or {}).get("tuning", 0.0))
+            if mix is not None and len(mix):
+                n = min(len(mix), len(pa))
+                blend = 0.35 * mix[:n] + 0.65 * pa[:n]
+            else:
+                blend, spf = pa, spf_a
+            np.save(song.dir / "probs_blend.npy", blend.astype(np.float32))
+            (song.dir / "probs_spf.txt").write_text(str(spf or spf_a))
+            _redecode(song, blend, spf or spf_a)
+        except Exception as e:  # noqa: BLE001
+            log.warning("instrumental chord pass skipped: %s", e)
     if "bass" in paths:
         res = notemod.transcribe(paths["bass"], max_hz=400)
         song.save("notes_bass", res["notes"])
@@ -182,7 +236,11 @@ def stage_lyrics(song: Song) -> None:
         raise RuntimeError("faster-whisper not installed")
     vocals = song.dir / "stems" / "vocals.mp3"
     src = vocals if vocals.exists() else song.dir / "analysis.wav"
-    song.save("lyrics", lyrics.transcribe(str(src)))
+    res = lyrics.transcribe(str(src))
+    song.save("lyrics_ai", res)
+    if (song.load("locks") or {}).get("words") or (song.load("lyrics_meta") or {}).get("source", "ai") != "ai":
+        return  # the user's confirmed / imported lyrics stay; the new transcription is kept for matching
+    song.save("lyrics", res)
 
 
 STAGES: dict[str, Callable[[Song], None]] = {
@@ -237,6 +295,8 @@ def merged(song_id: str) -> dict:
         "stem_labels": stems.ADVANCED_LABELS,
         "video": (song.dir / "video.mp4").exists(),
         "has_notes": song.has("notes"),
+        "lyrics_meta": song.load("lyrics_meta") or ({"source": "ai", "confirmed": False} if lyr else None),
+        "locks": song.load("locks") or {"chords": False, "words": False},
         "flats": keymod.key_uses_flats(key["root"], key["mode"]) if key else False,
     }
 

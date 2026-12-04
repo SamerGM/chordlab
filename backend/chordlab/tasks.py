@@ -54,11 +54,12 @@ def analyze(song_id: str, stages: list[str] | None = None) -> None:
     _sync_meta(song_id)
     extras = []
     if stages is None:
-        if config.AUTO_STEMS:
+        split = config.song_option(song_id, "split", None)  # None = server default, "off" | "quick" | "full"
+        if split in ("quick", "full") or (split is None and config.AUTO_STEMS):
             extras += ["stems", "refine_stems"]
         if config.song_option(song_id, "lyrics", config.AUTO_LYRICS):
             extras += ["lyrics"]
-        if config.AUTO_ADVANCED_STEMS:
+        if split == "full" or (split is None and config.AUTO_ADVANCED_STEMS):
             extras += ["advanced_stems"]
     db.update_song(song_id, state="ready", progress=0.7 if extras else 1.0, stage="core done")
     if extras:

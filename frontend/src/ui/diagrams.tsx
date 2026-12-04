@@ -48,18 +48,18 @@ export function PianoKeys({ chord, width = 160, flats = false, dark = true }: { 
 }
 
 /** Guitar chord box from a fret pattern (low E → high E), null = muted, 0 = open. */
-export function GuitarBox({ frets, width = 60, color = '#FFB547', line = '#5A6680' }: { frets: (number | null)[]; width?: number; color?: string; line?: string }) {
+export function GuitarBox({ frets, width = 60, color = '#FFB547', line = '#5A6680', ink = '#E8ECF5' }: { frets: (number | null)[]; width?: number; color?: string; line?: string; ink?: string }) {
   const played = frets.filter((f): f is number => f !== null && f > 0)
   const base = played.length && Math.max(...played) > 4 ? Math.min(...played) : 1
   const w = width, h = width * 1.25, x0 = w * 0.13, sx = (w - 2 * x0) / 5, y0 = h * 0.16, sy = (h - y0 - 4) / 4
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-      {base === 1 ? <rect x={x0 - 1} y={y0 - 2.5} width={sx * 5 + 2} height={3} fill="#E8ECF5" /> : <text x={1} y={y0 + sy * 0.7} fontSize={w * 0.14} fill="#8A94AD">{base}</text>}
+      {base === 1 ? <rect x={x0 - 1} y={y0 - 2.5} width={sx * 5 + 2} height={3} fill={ink} /> : <text x={1} y={y0 + sy * 0.7} fontSize={w * 0.14} fill="#8A94AD">{base}</text>}
       {[0, 1, 2, 3, 4].map((f) => <line key={'f' + f} x1={x0} x2={x0 + sx * 5} y1={y0 + f * sy} y2={y0 + f * sy} stroke={line} strokeWidth={1.2} />)}
       {[0, 1, 2, 3, 4, 5].map((s) => <line key={'s' + s} x1={x0 + s * sx} x2={x0 + s * sx} y1={y0} y2={y0 + 4 * sy} stroke={line} strokeWidth={1.2} />)}
       {frets.map((f, s) => f === null
         ? <text key={'m' + s} x={x0 + s * sx} y={y0 - 5} textAnchor="middle" fontSize={w * 0.13} fill="#8A94AD">×</text>
-        : f === 0 ? <circle key={'o' + s} cx={x0 + s * sx} cy={y0 - 7} r={w * 0.04} fill="none" stroke="#E8ECF5" strokeWidth={1} />
+        : f === 0 ? <circle key={'o' + s} cx={x0 + s * sx} cy={y0 - 7} r={w * 0.04} fill="none" stroke={ink} strokeWidth={1} />
           : <circle key={'d' + s} cx={x0 + s * sx} cy={y0 + (f - base + 0.5) * sy} r={w * 0.075} fill={color} />)}
     </svg>
   )

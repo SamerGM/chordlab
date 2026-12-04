@@ -72,6 +72,29 @@ def frame_probabilities(y: np.ndarray, sr: int, tuning: float = 0.0) -> tuple[np
     return probs, hop / sr
 
 
+_MAJ_SCALE = [(0, "maj"), (2, "min"), (4, "min"), (5, "maj"), (7, "maj"), (9, "min"), (11, "dim")]
+_MIN_SCALE = [(0, "min"), (2, "dim"), (3, "maj"), (5, "min"), (7, "min"), (7, "maj"), (8, "maj"), (10, "maj"), (11, "dim")]
+_FAMILY = {"min": "min", "min6": "min", "min7": "min", "minmaj7": "min", "maj": "maj", "maj6": "maj", "maj7": "maj",
+           "7": "maj", "sus2": "maj", "sus4": "maj", "dim": "dim", "dim7": "dim", "hdim7": "dim", "aug": "aug"}
+
+
+def key_prior(probs: np.ndarray, key_root: int, mode: str, weight: float = 0.35) -> np.ndarray:
+    """Gently favour chords that belong to the song's key (diatonic roots with the matching quality family).
+
+    Out-of-key chords keep their full probability, so a clearly played borrowed chord still wins; only close
+    calls between an in-key and an out-of-key reading tip towards the key.
+    """
+    scale = _MAJ_SCALE if mode == "major" else _MIN_SCALE
+    ok = {((key_root + iv) % 12, fam) for iv, fam in scale}
+    boost = np.ones(probs.shape[1], dtype=np.float32)
+    for i in range(168):
+        r, q = i // 14, QUALS[i % 14]
+        if (r, _FAMILY.get(q, "")) in ok:
+            boost[i] = 1.0 + weight
+    p = probs * boost
+    return p / p.sum(1, keepdims=True)
+
+
 def _to_label(idx: int) -> str:
     if idx in (N_IDX, X_IDX):
         return "N"

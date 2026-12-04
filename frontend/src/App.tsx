@@ -14,6 +14,10 @@ import { Onboarding, Splash } from './pages/Onboarding'
 import { HomePage, LibraryPage } from './pages/Home2'
 import { FindPage, GettingPage } from './pages/Find'
 import Song2 from './pages/Song2'
+import ExportPage from './pages/Export'
+import { LivePage2, TunerPage2 } from './pages/Live2'
+import { SharedLyrics } from './pages/LyricsCheck'
+import { listenShares, SharedItem } from './lyricsSources'
 import { MetronomePage } from './pages/Metronome'
 import { ChordFinderPage, TransposePage } from './pages/ChordTools'
 import { I, Inst, INST_NAME, InstIcon } from './ui/icons'
@@ -26,6 +30,10 @@ function useHash() {
 
 const go = (h: string) => { location.hash = h }
 let splashShown = false
+
+function Legacy({ title, back, children }: { title: string; back: string; children: React.ReactNode }) {
+  return <div className="n-page n-legacy"><div className="n-top"><a className="n-iconbtn btn" href={back} aria-label={t('Back')}><I.back /></a><h1>{t(title)}</h1></div><div className="app">{children}</div></div>
+}
 
 export default function App() {
   const lang = useSettings((x) => x.lang)
@@ -48,6 +56,28 @@ function AppInner() {
     api('/api/health').then(setHealth).catch(() => setHealth(null))
     api('/api/tunings').then(() => setAuthErr(false)).catch((e) => setAuthErr(/token/.test(e.message)))
   }, [s.token, s.server])
+  const [sharedText, setSharedText] = useState('')
+  const [shareMsg, setShareMsg] = useState('')
+  useEffect(() => {
+    listenShares(async (it: SharedItem) => {
+      if (it.kind === 'text' && it.text) {
+        const link = (it.text.match(/https?:\/\/\S+/) || [])[0]
+        const words = it.text.replace(/https?:\/\/\S+/g, '').trim()
+        if (link && /youtu|soundcloud|bandcamp|drive\.google|dropbox/.test(link) && words.split('\n').length < 3) { location.hash = `#/find?link=${encodeURIComponent(link)}`; return }
+        setSharedText(it.text)
+      } else if (it.kind === 'file' && it.path) {
+        try {
+          setShareMsg(t('Opening the shared file…'))
+          const { Capacitor } = await import('@capacitor/core')
+          const bytes = await (await fetch(Capacitor.convertFileSrc(it.path))).arrayBuffer()
+          const fd = new FormData()
+          fd.append('file', new File([bytes], it.name || 'shared', { type: it.mime || 'audio/mpeg' }))
+          const r = await api<{ id: string }>('/api/songs/upload', { method: 'POST', body: fd })
+          location.hash = `#/getting/${r.id}`
+        } catch (e: any) { alert(e.message) } finally { setShareMsg('') }
+      }
+    })
+  }, [])
   if (splash) return <Splash onDone={() => { splashShown = true; setSplash(false) }} />
   if (!s.onboarded) return <Onboarding />
   const route = hash.replace(/^#/, '')
@@ -56,31 +86,35 @@ function AppInner() {
   const arg = argRaw?.split('?')[0]
   const query = new URLSearchParams(route.split('?')[1] || '')
   const navOn = (h: string) => h === '#/' ? page === '' : page === h.slice(2)
-  const noNav = page === 'song' || page === 'classic'
+  const noNav = page === 'song' || page === 'classic' || page === 'export'
+  const arg2 = route.split('?')[0].split('/')[3]
   const needServer = isNative() && !onDevice() && !s.server && ['', 'find', 'library', 'getting'].includes(page)
   return (
     <div className="n-app">
+      {sharedText && <SharedLyrics text={sharedText} onDone={() => setSharedText('')} />}
+      {shareMsg && <div className="ly-banner" style={{ position: 'fixed', top: 8, left: 8, right: 8, zIndex: 80 }}>{shareMsg}</div>}
       {needServer && <div className="banner">{t("Set your ChordLab server address in")} <a href="#/settings">{t("Settings")}</a> {t("to analyse songs. Chord sheets, tuner, trainer and live chords work offline.")}</div>}
       {authErr && page !== 'settings' && <div className="banner">{t("This server needs an access token —")} <a href="#/settings">{t("enter it in Settings")}</a>.</div>}
       <main className={'n-main' + (noNav ? ' no-nav' : '')}>
         {page === '' && <HomePage />}
-        {page === 'find' && <FindPage />}
+        {page === 'find' && <FindPage link={query.get('link') || undefined} />}
         {page === 'getting' && arg && <GettingPage key={arg} id={arg} />}
-        {page === 'library' && <LibraryPage />}
+        {page === 'library' && <LibraryPage tab={query.get('tab') || undefined} />}
         {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} />}
         {page === 'classic' && arg && <div className="app"><SongPage key={arg} id={arg} /></div>}
+        {page === 'export' && arg && <ExportPage key={route} songId={arg !== 'setlist' ? arg : undefined} setlistId={arg === 'setlist' ? arg2 : undefined} query={query} />}
         {page === 'tools' && <ToolsHub />}
-        {page === 'sheets' && <div className="app"><SheetsPage go={go} /></div>}
+        {page === 'sheets' && <Legacy title="Chord sheets" back="#/tools"><SheetsPage go={go} /></Legacy>}
         {page === 'play' && <div className="app"><InstrumentsPage /></div>}
-        {page === 'sing' && <div className="app"><SingPage /></div>}
-        {page === 'sheet' && arg && <div className="app"><SheetView key={arg} id={arg} go={go} /></div>}
-        {page === 'live' && <div className="app"><LivePage /></div>}
-        {page === 'tuner' && <div className="app"><TunerPage /></div>}
+        {page === 'sing' && <Legacy title="Sing a melody" back="#/"><SingPage /></Legacy>}
+        {page === 'sheet' && arg && <Legacy title="Chord sheet" back="#/sheets"><SheetView key={arg} id={arg} go={go} /></Legacy>}
+        {page === 'live' && <LivePage2 />}
+        {page === 'tuner' && <TunerPage2 />}
         {page === 'metronome' && <MetronomePage />}
         {page === 'finder' && <ChordFinderPage />}
         {page === 'transpose' && <TransposePage />}
-        {page === 'trainer' && <div className="app"><TrainerPage /></div>}
-        {page === 'setlists' && <div className="app"><Setlists go={go} /></div>}
+        {page === 'trainer' && <Legacy title="Chord trainer" back="#/tools"><TrainerPage /></Legacy>}
+        {page === 'setlists' && <Legacy title="Setlists" back="#/library?tab=setlists"><Setlists go={go} /></Legacy>}
         {page === 'oldlibrary' && <div className="app"><Library go={go} /></div>}
         {page === 'settings' && <SettingsPage health={health} />}
       </main>

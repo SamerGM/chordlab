@@ -122,3 +122,40 @@ def search(query: str, source: str = "youtube", limit: int = 12) -> list[dict]:
         out.append({"id": e.get("id"), "url": url, "title": e.get("title") or "", "channel": e.get("channel") or e.get("uploader") or "",
                     "duration": e.get("duration"), "views": e.get("view_count"), "thumbnail": thumb, "source": source})
     return out
+
+
+def _vtt_text(vtt: str) -> str:
+    """Plain lines from a WebVTT / SRV caption file (timing and markup removed, repeats collapsed)."""
+    out: list[str] = []
+    for ln in vtt.replace("\r", "").split("\n"):
+        s = ln.strip()
+        if not s or s == "WEBVTT" or "-->" in s or s.isdigit() or s.startswith(("Kind:", "Language:", "NOTE", "STYLE")):
+            continue
+        s = re.sub(r"<[^>]+>", "", s).strip()
+        if s and (not out or out[-1] != s):
+            out.append(s)
+    return "\n".join(out)
+
+
+def video_text(url: str) -> dict:
+    """Description and the uploader's own subtitles of a video (auto-generated captions are ignored)."""
+    import urllib.request
+    try:
+        import yt_dlp
+    except ImportError as e:  # pragma: no cover
+        raise RuntimeError("yt-dlp not installed") from e
+    with yt_dlp.YoutubeDL({"skip_download": True, "quiet": True, "no_warnings": True, "noplaylist": True}) as y:
+        info = y.extract_info(url, download=False)
+    subs = []
+    for lang, tracks in (info.get("subtitles") or {}).items():
+        if lang == "live_chat":
+            continue
+        tr = next((t for t in tracks if t.get("ext") == "vtt"), tracks[0] if tracks else None)
+        if not tr:
+            continue
+        try:
+            with urllib.request.urlopen(tr["url"], timeout=20) as r:  # noqa: S310 - YouTube caption URL
+                subs.append({"lang": lang, "text": _vtt_text(r.read(2_000_000).decode("utf-8", "replace"))})
+        except Exception:  # noqa: BLE001
+            continue
+    return {"title": info.get("title", ""), "channel": info.get("uploader", ""), "description": info.get("description") or "", "subtitles": subs}

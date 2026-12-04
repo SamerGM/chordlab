@@ -3,9 +3,12 @@ import { useSettings } from './store'
 
 export interface SongRow {
   id: string; title: string; artist: string; duration: number; key: string; bpm: number; tags: string[]
-  state: string; progress: number; stage: string; error: string; favorite: boolean; created: number; source_type: string
+  state: string; progress: number; stage: string; error: string; favorite: boolean; created: number; source_type: string; source_ref?: string
 }
 export interface Seg { start: number; end: number; label: string; confidence?: number; candidates?: { label: string; p: number }[]; voicing?: { frets: (number | null)[]; base_fret: number; match: number; position: number } }
+export interface LyWord { start: number; end: number; word: string; chords: string[]; est?: boolean; p?: number }
+export interface LyLine { start: number; end: number; text: string; words: LyWord[]; section?: string }
+export interface Lyrics { language: string; lines: LyLine[]; source?: string; matched?: number }
 export interface Section { start: number; end: number; label: string; name: string; group: string; bars: number }
 export interface Analysis {
   id: string; song: SongRow; status: Record<string, { status: string; info?: string }>
@@ -15,7 +18,9 @@ export interface Analysis {
   key: { name: string; root: number; mode: string; confidence: number; regions: { start: number; end: number; name: string }[]; alternatives: { name: string; score: number }[] } | null
   sections: Section[] | null
   harmony: { segments: { start: number; end: number; label: string; numeral: string; function: string | null; note: string | null; scale: string | null; key: string }[]; loops: { progression: string; count: number }[] } | null
-  stems: string[]; lyrics: { language: string; lines: { start: number; end: number; text: string; words: { start: number; end: number; word: string; chords: string[] }[] }[] } | null
+  stems: string[]; lyrics: Lyrics | null
+  lyrics_meta?: { source: string; url?: string; matched?: number; confirmed: boolean; edited?: boolean } | null
+  locks?: { chords: boolean; words: boolean }
   has_notes: boolean; flats: boolean; simplified?: Record<string, Seg[]>
   stems_advanced: string[]; stem_labels: Record<string, string>; video: boolean; youtube_id: string | null
 }
@@ -124,7 +129,7 @@ export async function searchSongs(q: string, source: 'youtube' | 'soundcloud'): 
 }
 
 /** Start getting the chords of a link; returns the new song id. */
-export async function importLink(link: string, opts: { video?: boolean; lyrics?: boolean } = {}): Promise<string> {
+export async function importLink(link: string, opts: { video?: boolean; lyrics?: boolean; split?: 'off' | 'quick' | 'full' } = {}): Promise<string> {
   const r = await api<{ id: string }>('/api/songs/import', { method: 'POST', body: JSON.stringify({ url: link, ...opts }) })
   return r.id
 }

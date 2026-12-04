@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAnalysis, importLink, searchSongs, SearchHit } from '../api'
+import { getAnalysis, importLink, isNative, searchSongs, SearchHit, api } from '../api'
+import { onDevice } from '../engine/client'
 import { fmtTime } from '../chords'
 import { ccClass, ccStyle } from '../chordColor'
 import { display } from '../chords'
@@ -14,9 +15,9 @@ const fmtViews = (n?: number | null) => (!n ? '' : n >= 1e6 ? `${(n / 1e6).toFix
 const srcOf = (u: string): string => /soundcloud/.test(u) ? 'SoundCloud' : /youtu/.test(u) ? 'YouTube' : /bandcamp/.test(u) ? 'Bandcamp' : /drive\.google/.test(u) ? 'Google Drive' : (() => { try { return new URL(u.startsWith('http') ? u : 'https://' + u).hostname.replace(/^www\./, '') } catch { return t('Link') } })()
 
 /** Pending link import, started on the "Getting the chords" screen. */
-let pending: { url: string; title: string; thumb: string | null; video: boolean; lyrics: boolean } | null = null
+let pending: { url: string; title: string; thumb: string | null; video: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
 
-export function FindPage() {
+export function FindPage({ link }: { link?: string } = {}) {
   const s = useSettings()
   const [src, setSrc] = useState<Src>('youtube')
   const [q, setQ] = useState('')
@@ -28,6 +29,7 @@ export function FindPage() {
   const [pick, setPick] = useState<SearchHit | null>(null)
   const inp = useRef<HTMLInputElement>(null)
 
+  useEffect(() => { if (link) run(link) }, [link])
   useEffect(() => {
     navigator.clipboard?.readText?.().then((x) => { if (isLink(x || '')) setClip(x.trim()) }).catch(() => {})
   }, [])
@@ -56,6 +58,12 @@ export function FindPage() {
         <button className={'yt' + (src === 'youtube' ? ' on' : '')} onClick={() => setSrc('youtube')}>YouTube</button>
         <button className={'sc' + (src === 'soundcloud' ? ' on' : '')} onClick={() => setSrc('soundcloud')}>SoundCloud</button>
       </div>
+      {isNative() && <button className="n-ytbrowse" onClick={async () => {
+        const { registerPlugin } = await import('@capacitor/core')
+        const P = registerPlugin<any>('LinkImport')
+        const r = await P.browse({ query: q.trim() })
+        if (r?.url) setPick({ url: r.url, title: r.title || '', channel: 'YouTube', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: 'youtube' })
+      }}><I.youtube style={{ width: 22, color: '#FF5A5A' }} /><span className="n-grow"><b>{t('Open YouTube inside Chord Lab')}</b><span className="n-small n-muted" style={{ display: 'block' }}>{t('Find the exact video, then tap "Get chords of this video"')}</span></span></button>}
       {clip && !hits && <div className="n-clip"><I.clip style={{ width: 22, color: 'var(--accent)' }} /><span className="n-grow"><b style={{ display: 'block' }}>{t('You copied a link')}</b><span className="n-small n-muted n-ell" style={{ display: 'block' }}>{clip}</span></span><button className="primary" onClick={() => run(clip)}>{t('Use')}</button></div>}
       {err && <div className="n-err">{err}</div>}
       {busy && <div className="n-muted" style={{ padding: 16 }}>{t('Searching…')}</div>}
@@ -93,10 +101,13 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
   const s = useSettings()
   const [video, setVideo] = useState(s.keepVideo)
   const [lyrics, setLyrics] = useState(s.getLyrics)
+  const [split, setSplit] = useState<'off' | 'quick' | 'full'>(s.split || 'off')
+  const [desk, setDesk] = useState<{ stems: boolean; full: boolean } | null>(null)
+  useEffect(() => { if (onDevice()) { setDesk({ stems: false, full: false }); return } api<any>('/api/health').then((h) => setDesk({ stems: !!h.models?.stems, full: !!h.models?.advanced_stems })).catch(() => setDesk({ stems: false, full: false })) }, [])
   const y = ytId(hit.url)
   const go = () => {
-    s.set({ keepVideo: video, getLyrics: lyrics })
-    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video, lyrics }
+    s.set({ keepVideo: video, getLyrics: lyrics, split })
+    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video, lyrics, split: desk?.stems ? split : 'off' }
     location.hash = '#/getting/new'
   }
   return (
@@ -110,6 +121,12 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       <div className="card" style={{ padding: '2px 14px' }}>
         {y && <div className="n-toggle"><span className="n-grow">{t('Keep the video')}<div className="n-small n-muted">{t('Watch it in sync with the chords (uses more space)')}</div></span><button className={'n-switch' + (video ? ' on' : '')} onClick={() => setVideo(!video)} /></div>}
         <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => setLyrics(!lyrics)} /></div>
+        <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
+          <div className="n-seg" style={{ width: '100%', marginTop: 6 }}>
+            <button className={split === 'off' ? 'on acc' : ''} onClick={() => setSplit('off')}>{t('Off')}</button>
+            <button disabled={!desk?.stems} className={split === 'quick' ? 'on acc' : ''} onClick={() => setSplit('quick')}>{t('Quick · 4 parts')}</button>
+            <button disabled={!desk?.full} className={split === 'full' ? 'on acc' : ''} onClick={() => setSplit('full')}>{t('Full · 7 parts')}</button>
+          </div></div>
       </div>
       <button className="primary n-btn block" style={{ marginTop: 16 }} onClick={go}>{t('Get chords')} <span style={{ opacity: .7, fontWeight: 500 }}>· ~1 {t('min')}</span></button>
     </div>
@@ -130,7 +147,7 @@ export function GettingPage({ id: id0 }: { id: string }) {
     const p = pending
     pending = null
     if (!p) { location.replace('#/find'); return }
-    importLink(p.url, { video: p.video, lyrics: p.lyrics }).then((nid) => { setId(nid); history.replaceState(null, '', `#/getting/${nid}`) }).catch((e) => setErr(e.message))
+    importLink(p.url, { video: p.video, lyrics: p.lyrics, split: p.split }).then((nid) => { setId(nid); history.replaceState(null, '', `#/getting/${nid}`) }).catch((e) => setErr(e.message))
   }, [id0])
   useEffect(() => {
     if (!id) return

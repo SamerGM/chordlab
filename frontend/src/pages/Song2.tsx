@@ -15,6 +15,8 @@ import { Level, LEVELS, SongView, useFlats, useSettings } from '../store'
 import { I, Inst, INST_NAME } from '../ui/icons'
 import { BarsView, BeatGrid, CountRing, Dia, DiagramQueue, NowBadge, chordColor, useTimeline } from '../components/Views2'
 import { franco, isArabic, Stars } from '../ui/bits'
+import { buildLines, changes, Line } from '../songModel'
+import { CheckSong, LyricsFull } from './LyricsCheck'
 
 const VIEWS: { id: SongView; name: string; desc: string; icon: keyof typeof I; lyrics: boolean }[] = [
   { id: 'bars', name: 'Bars', desc: '2 big bars per row, the bar playing now is framed', icon: 'bars', lyrics: false },
@@ -27,19 +29,6 @@ const TYPES = ['', 'm', '7', 'm7', 'maj7', '6', 'sus4', 'sus2', 'add9', 'dim', '
 
 const SOLFEGE = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si']
 type Tab = 'chords' | 'sheet' | 'stems'
-type Word = { start: number; end: number; word: string; chord: string | null; segIdx: number; bar: boolean }
-type Line = { start: number; end: number; words: Word[]; inst?: { label: string; segIdx: number }[] }
-
-/** Collapse a run of segments into the chord changes (no repeats). */
-function changes(segs: Seg[], from: number, to: number) {
-  const out: { label: string; i: number; start: number }[] = []
-  segs.forEach((s, i) => {
-    if (s.end <= from + 0.01 || s.start >= to - 0.01) return
-    if (s.label === 'N' || (out.length && out[out.length - 1].label === s.label)) return
-    out.push({ label: s.label, i, start: s.start })
-  })
-  return out
-}
 
 export default function Song2({ id, autoplay }: { id: string; autoplay: boolean }) {
   const st = useSettings()
@@ -67,6 +56,10 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [saving, setSaving] = useState(false)
   const [showVideo, setShowVideo] = useState(true)
   const [picker, setPicker] = useState(false)
+  const [lyOv, setLyOv] = useState<'' | 'check' | 'full'>('')
+  const [gradual, setGradual] = useState<{ on: boolean; target: number; step: number }>({ on: false, target: 1, step: 0.05 })
+  const prevT = useRef(0)
+  const [skipCheck, setSkipCheck] = useState(() => localStorage.getItem('chordlab.skipCheck.' + id) === '1')
   const player = useRef<Player | null>(null)
   const flats = useFlats(a?.flats ?? false)
   const songView: SongView | '' = st.songViews[id] || (st.rememberView ? st.songView : '')
@@ -83,11 +76,13 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   useEffect(() => { if (a && !songView) setPicker(true) }, [a?.id])
 
   // ----- audio -----
-  const stemsOn = useStems && !!a?.stems.length
+  const [fullParts, setFullParts] = useState(false)
+  const partNames = (fullParts && a?.stems_advanced?.length ? a.stems_advanced : a?.stems) || []
+  const stemsOn = useStems && !!partNames.length
   useEffect(() => {
     if (!a || !a.audio) return
     const p = player.current || (player.current = new Player())
-    const srcs = stemsOn ? a.stems.map((s) => ({ name: s, url: url(`/api/songs/${a.id}/stems/${s}`), mono: true })) : [{ name: 'mix', url: url(`/api/songs/${a.id}/audio`) }]
+    const srcs = stemsOn ? partNames.map((s) => ({ name: s, url: url(`/api/songs/${a.id}/stems/${s}`), mono: true })) : [{ name: 'mix', url: url(`/api/songs/${a.id}/audio`) }]
     setLoading(0.01)
     const wasAt = p.position, wasPlaying = p.playing
     p.load(srcs, setLoading).then(async () => {
@@ -97,7 +92,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       if (wasPlaying || (autoplay && !wasAt)) { try { await p.play(); setPlaying(p.playing) } catch { /* needs a tap */ } }
     }).catch((e) => { setLoading(0); setErr(e.message) })
     p.onEnd = () => setPlaying(false)
-  }, [a?.id, !!a?.audio, stemsOn])
+  }, [a?.id, !!a?.audio, stemsOn, fullParts])
   useEffect(() => () => { player.current?.dispose(); player.current = null }, [])
   useEffect(() => { if (player.current && a?.beats) { player.current.beats = a.beats.beats; player.current.positions = a.beats.positions } }, [a?.beats, loading])
   useEffect(() => { if (player.current) player.current.speed = speed }, [speed, loading])
@@ -140,33 +135,14 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const bars = useMemo(() => (a ? buildBars(a) : []), [a])
   const curBar = useMemo(() => { let b = -1; bars.forEach((x, i) => { if (x.start <= time + 0.02) b = i }); return b }, [bars, time])
 
-  const lines: Line[] = useMemo(() => {
-    const L = a?.lyrics?.lines || []
-    if (!L.length) return []
-    const downs = a?.beats?.downbeats || []
-    const out: Line[] = []
-    const first = L[0].start
-    const pre = changes(segs, 0, first)
-    if (pre.length) out.push({ start: 0, end: first, words: [], inst: pre.map((c) => ({ label: c.label, segIdx: c.i })) })
-    L.forEach((ln, li) => {
-      const nextStart = L[li + 1]?.start ?? (a?.audio?.duration || ln.end + 8)
-      const ws: Word[] = ln.words.map((w, wi) => ({ start: w.start, end: w.end, word: w.word, chord: null, segIdx: -1,
-        bar: downs.some((d) => d >= w.start - 0.05 && d < (ln.words[wi + 1]?.start ?? ln.end)) }))
-      if (!ws.length) return
-      const ch = changes(segs, ln.start, Math.min(nextStart, ln.end + 0.5))
-      ch.forEach((c) => {
-        let k = 0
-        ws.forEach((w, wi) => { if (w.start <= c.start + 0.15) k = wi })
-        if (!ws[k].chord) { ws[k].chord = c.label; ws[k].segIdx = c.i } else if (k + 1 < ws.length && !ws[k + 1].chord) { ws[k + 1].chord = c.label; ws[k + 1].segIdx = c.i }
-      })
-      out.push({ start: ln.start, end: ln.end, words: ws })
-      const gap = changes(segs, ln.end + 0.5, nextStart)
-      if (nextStart - ln.end > 6 && gap.length > 1) out.push({ start: ln.end, end: nextStart, words: [], inst: gap.map((c) => ({ label: c.label, segIdx: c.i })) })
-    })
-    return out
-  }, [a, segs])
+  const lines: Line[] = useMemo(() => (a ? buildLines(a, segs) : []), [a, segs])
   const curLine = useMemo(() => { let k = -1; lines.forEach((l, i) => { if (l.start <= time + 0.05) k = i }); return k }, [lines, time])
   const tl = useTimeline(a, segs, time)
+  // speed up gradually: each time the loop (or the song) starts again, +step until the target tempo
+  useEffect(() => {
+    if (gradual.on && time < prevT.current - 1 && speed < gradual.target - 0.001) setSpeed((x) => Math.min(gradual.target, +(x + gradual.step).toFixed(2)))
+    prevT.current = time
+  }, [time])
   const words = useMemo(() => (a?.lyrics?.lines || []).flatMap((l) => l.words.map((w) => ({ start: w.start, word: w.word }))), [a?.lyrics])
   const arabicSong = useMemo(() => isArabic((a?.lyrics?.lines || []).slice(0, 4).map((l) => l.text).join(' ')), [a?.lyrics])
   const [click, setClick] = useState(false)
@@ -183,14 +159,17 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [mix, setMix] = useState<'original' | 'karaoke' | 'practice' | 'vocals'>('original')
   const applyMix = (k: typeof mix) => {
     setMix(k); setUseStems(true)
-    const names = a?.stems || []
+    const names = partNames
     const isVoc = (n: string) => /vocal|voice|lead|back/i.test(n)
     const mine = (n: string) => (inst === 'bass' ? /bass/i : inst === 'piano' ? /piano|keys/i : /guitar|other/i).test(n)
     const m: Record<string, boolean> = {}
     names.forEach((n) => { m[n] = k === 'karaoke' ? /vocal|lead/i.test(n) && !/back/i.test(n) : k === 'practice' ? mine(n) : k === 'vocals' ? !isVoc(n) : false })
     setMutes(m); setSolos({})
   }
-  const startEdit = () => { setEdit(segs.map((s) => ({ ...s }))); setUndo([]); setTab('chords') }
+  const startEdit = () => {
+    if (a?.locks?.chords) { alert(t('Chords are locked. Unlock them in the lyrics screen to change them.')); return }
+    setEdit(segs.map((s) => ({ ...s }))); setUndo([]); setTab('chords')
+  }
   const commit = (next: Seg[]) => { setUndo((u) => [...u.slice(-50), edit || segs]); setEdit(next) }
   const unshift = (l: string) => { const c = safeParse(l); return c && c.root !== null ? toLabel(tr(c, -shift)) : l }
   const applyChord = (shownLabel: string, all: boolean) => {
@@ -261,7 +240,8 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     <div className="card" style={{ marginBottom: 12 }}>
       {lyricsState === 'running' ? <span className="n-muted">{t('Getting the lyrics… chords on words appear here when ready.')}</span>
         : <div className="n-row"><span className="n-grow n-muted">{t('No lyrics for this song yet.')}</span>
-          <button onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['lyrics'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Get lyrics')}</button></div>}
+          <button onClick={() => setLyOv('check')}>{t('Find or paste lyrics')}</button>
+          <button onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['lyrics'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Listen for lyrics')}</button></div>}
     </div>
   )
 
@@ -286,10 +266,10 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     </div>
   const lineWithHelp = (ln: Line, k: number, big = false) => {
     const h = ln.inst ? '' : helper(ln.words.map((w) => w.word).join(' '))
-    return <div key={k}>{lineEl(ln, k, big)}{h && <div className="n-lyhelp" style={big ? { textAlign: 'center' } : undefined}>{h}</div>}</div>
+    return <div key={k}>{lineEl(ln, k, big)}{h && <div className="n-lyhelp" style={big ? { textAlign: 'center' } : arabicSong ? { textAlign: 'right' } : undefined}>{h}</div>}</div>
   }
 
-  const sheetView = !lines.length || !st.lyricsOn ? <>{!lines.length && noLyrics}{barsView}</> : <div className="n-sheet">{lines.map((ln, k) => {
+  const sheetView = !lines.length || !st.lyricsOn ? <>{!lines.length && noLyrics}{barsView}</> : <div className="n-sheet"><button className="n-chipbtn ly-expand" onClick={() => setLyOv('full')}>⤢ {t('Lyrics full screen')}</button>{lines.map((ln, k) => {
     const sec = !ln.inst ? sectionAt(ln.start) : undefined
     const prevSec = k > 0 ? sectionAt(lines[k - 1].start) : undefined
     return <div key={k}>{sec && sec !== prevSec && <div className="n-section-label">{sectionName(sec.name)}</div>}{lineWithHelp(ln, k)}</div>
@@ -300,9 +280,9 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const focusView = (
     <div className="n-focus">
       {lines.length && st.lyricsOn ? <>
-        <div className="prev">{curLine > 0 && lines[curLine - 1].words.map((w) => w.word).join(' ')}</div>
+        <div className="prev" onClick={() => setLyOv('full')}>{curLine > 0 && lines[curLine - 1].words.map((w) => w.word).join(' ')}</div>
         <div className="cur">{curLine >= 0 ? lineWithHelp(lines[curLine], curLine, true) : <span className="n-muted">{t('Press play')}</span>}</div>
-        <div className="nextl">{lines[curLine + 1]?.words.map((w) => w.word).join(' ') || (lines[curLine + 1]?.inst ? t('instrumental') : '')}</div>
+        <div className="nextl" onClick={() => setLyOv('full')}>{lines[curLine + 1]?.words.map((w) => w.word).join(' ') || (lines[curLine + 1]?.inst ? t('instrumental') : '')}</div>
       </> : !lines.length ? noLyrics : null}
       <div className="n-beats">{Array.from({ length: beatsInBar }).map((_, k) => <i key={k} className={playing && beatPos >= k + 1 ? 'on' : ''} />)}</div>
       <div className="n-bignow" style={{ alignItems: 'center' }}>
@@ -323,6 +303,9 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const stemsView = (
     <div>
       {a.stems.length ? <>
+        {!!a.stems_advanced?.length && <div className="n-seg" style={{ marginBottom: 10 }}>
+          <button className={!fullParts ? 'on acc' : ''} onClick={() => setFullParts(false)}>{t('4 parts')}</button>
+          <button className={fullParts ? 'on acc' : ''} onClick={() => { setFullParts(true); setUseStems(true) }}>{a.stems_advanced.length} {t('parts')}</button></div>}
         <div className="n-h2" style={{ marginTop: 0 }}>{t('Quick mixes')}</div>
         <div className="n-row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {([['original', 'Original'], ['karaoke', 'Karaoke'], ['practice', 'Practice my instrument'], ['vocals', 'Vocals only']] as const).map(([k, n]) => (
@@ -340,7 +323,10 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         {a.status?.stems?.status === 'running' ? <span className="n-muted">{t('Separating vocals, drums, bass and other… this takes a few minutes.')}</span>
           : <><p style={{ marginTop: 0 }}>{t('Split the song into vocals, drums, bass and other to practise along.')}</p>
             {a.status?.stems?.info && <p className="n-small n-muted">{a.status.stems.info}</p>}
-            <button className="primary" onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Separate parts')}</button></>}
+            <div className="n-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="primary" onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Quick · 4 parts')}</button>
+              <button onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems', 'advanced_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Full · 7 parts (laptop)')}</button>
+            </div></>}
       </div>}
     </div>
   )
@@ -351,7 +337,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         <button className="n-iconbtn" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))} aria-label={t('Back')}><I.back /></button>
         <div className="ti"><b className="n-ell">{a.song.title}</b><span className="n-small n-muted n-ell" style={{ display: 'block' }}>{a.song.artist}</span></div>
         <button className="n-iconbtn" onClick={() => setSheet('menu')} aria-label={t('View')}><I.view /></button>
-        <button className="n-iconbtn" onClick={() => setSheet('export')} aria-label={t('Share')}><I.share /></button>
+        <button className="n-iconbtn" onClick={() => { player.current?.pause(); setPlaying(false); location.hash = `#/export/${id}?t=${transpose}&c=${capo}&level=${level}&inst=${inst}&s=${speed}` }} aria-label={t('Share')}><I.share /></button>
       </header>
 
       <div className="n-ktt">
@@ -375,6 +361,11 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       {err && <div className="n-err" onClick={() => setErr('')}>{err}</div>}
       {showVideo && (a.video || a.youtube_id) && tab === 'chords' && <div style={{ marginBottom: 10 }}><VideoPanel a={a} player={player.current} segs={segs} view={shown} time={time} flats={flats} speed={speed} /></div>}
 
+      {!edit && !skipCheck && !!a.lyrics?.lines.length && a.lyrics_meta && !a.lyrics_meta.confirmed && <div className="ly-banner">
+        <I.sheet style={{ width: 18 }} /><span className="n-grow"><b>{t('Lyrics ready')}</b> · {t('check the words and chords')}</span>
+        <button className="primary n-btn" onClick={() => setLyOv('check')}>{t('Check')}</button>
+        <button className="n-iconbtn" style={{ width: 32, height: 32 }} onClick={() => { localStorage.setItem('chordlab.skipCheck.' + id, '1'); setSkipCheck(true) }} aria-label={t('Close')}><I.close /></button>
+      </div>}
       <nav className="n-song-tabs">
         {(['chords', 'sheet', 'stems'] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Parts')}</button>)}
       </nav>
@@ -416,12 +407,16 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         </div>
       </div></div>
 
+      {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} onEditChords={startEdit} />}
+      {lyOv === 'full' && <LyricsFull a={a} time={time} seek={seek} playing={playing} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} />}
       {sheet === 'menu' && <div className="n-scrim" style={{ background: 'transparent' }} onClick={() => setSheet('')}>
         <div className="n-menu" onClick={(e) => e.stopPropagation()}>
           <div className="cap">{t('View — this song')}</div>
           {VIEWS.map((v) => { const Ic = I[v.icon] as any; return <button key={v.id} className={view === v.id ? 'on' : ''} onClick={() => { st.set({ songViews: { ...st.songViews, [id]: v.id } }); setTab('chords'); setSheet('') }}><Ic />{t(v.name)}</button> })}
           <hr />
           <button onClick={() => { st.set({ lyricsOn: !st.lyricsOn }); setSheet('') }}><I.sheet />{st.lyricsOn ? t('Lyrics: on') : t('Lyrics: off')}</button>
+          <button onClick={() => { setSheet(''); setLyOv('check') }}><I.check />{t('Check the song')}</button>
+          {!!a.lyrics?.lines.length && <button onClick={() => { setSheet(''); setLyOv('full') }}><I.sheet />{t('Lyrics full screen')}</button>}
           <button onClick={() => { setSheet(''); startEdit() }}><I.edit />{t('Edit chords')}</button>
           {(a.video || a.youtube_id) && <button onClick={() => { setShowVideo(!showVideo); setSheet('') }}><I.youtube />{showVideo ? t('Hide video') : t('Show video')}</button>}
           <button onClick={() => { setSheet(''); setPicker(true) }}><I.view />{t('Choose default view…')}</button>
@@ -446,6 +441,12 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         </div>
         <input type="range" min={0.25} max={2} step={0.05} value={speed} onChange={(e) => setSpeed(+e.target.value)} style={{ width: '100%', marginTop: 10 }} />
         <div className="n-presets">{[0.5, 0.75, 0.8, 1, 1.25].map((p) => <button key={p} className={speed === p ? 'on' : ''} onClick={() => setSpeed(p)}>{p * 100}%</button>)}</div>
+        <label className="n-toggle"><span className="n-grow">{t('Speed up gradually')}<div className="n-small n-muted">{t('+{s}% every time the loop repeats, up to {t}%', { s: Math.round(gradual.step * 100), t: Math.round(gradual.target * 100) })}</div></span>
+          <button className={'n-switch' + (gradual.on ? ' on' : '')} onClick={() => { const on = !gradual.on; setGradual({ ...gradual, on }); if (on && speed >= gradual.target) setSpeed(0.7); if (on && !loop) { const sec = sectionAt(time); if (sec) setLoop({ start: sec.start, end: sec.end, name: sectionName(sec.name) }) } }} /></label>
+        {gradual.on && <div className="n-row" style={{ gap: 8 }}>
+          <span className="n-small n-muted">{t('Up to')}</span>{[0.9, 1, 1.1].map((v) => <button key={v} className={'n-chipbtn' + (gradual.target === v ? ' on' : '')} onClick={() => setGradual({ ...gradual, target: v })}>{v * 100}%</button>)}
+          <span className="n-small n-muted">{t('Step')}</span>{[0.02, 0.05, 0.1].map((v) => <button key={v} className={'n-chipbtn' + (gradual.step === v ? ' on' : '')} onClick={() => setGradual({ ...gradual, step: v })}>+{Math.round(v * 100)}%</button>)}
+        </div>}
         <div className="n-row" style={{ marginTop: 8 }}>
           <button className="n-btn ghost" onClick={() => { setTranspose(0); setSpeed(1); setCapo(0) }}>{t('Reset to original')}</button>
           <span className="n-grow" /><button className="primary n-btn" onClick={() => setSheet('')}>{t('Done')}</button>
@@ -472,7 +473,6 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         flats={flats} onHear={hear} onClose={() => setEditing(null)} onApply={applyChord}
         canMove={chordsUnlocked && editing.at === undefined && editing.i > 0} onMove={(d, fine) => nudge(editing.i, d, fine)} />}
 
-      {sheet === 'export' && <ExportSheet a={a} transpose={transpose} capo={capo} level={level} inst={inst} onClose={() => setSheet('')} />}
     </div>
   )
 }
@@ -562,50 +562,3 @@ function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: bool
   </div>
 }
 
-function ExportSheet({ a, transpose, capo, level, inst, onClose }: { a: Analysis; transpose: number; capo: number; level: Level; inst: Inst; onClose: () => void }) {
-  const [content, setContent] = useState<'sheet' | 'chords'>(a.lyrics?.lines.length ? 'sheet' : 'chords')
-  const [diagrams, setDiagrams] = useState(true)
-  const [big, setBig] = useState(false)
-  const [busy, setBusy] = useState('')
-  const [err, setErr] = useState('')
-  const name = `${a.song.title}${a.song.artist ? ' - ' + a.song.artist : ''}.pdf`
-  const pdf = async () => {
-    const u = url(`/api/songs/${a.id}/export/pdf`, { transpose, capo, level, lyrics_on: content === 'sheet', diagrams, instrument: inst, tuning: 'standard', bars_per_line: big ? 2 : 4 })
-    const r = await anyFetch(u)
-    if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.detail || r.statusText)
-    return new Blob([await r.arrayBuffer()], { type: 'application/pdf' })
-  }
-  const run = (what: string, fn: (b: Blob) => Promise<void> | void) => async () => {
-    setBusy(what); setErr('')
-    try { await fn(await pdf()) } catch (e: any) { if (e?.name !== 'AbortError') setErr(e.message || String(e)) } finally { setBusy('') }
-  }
-  const share = async (b: Blob) => {
-    const f = new File([b], name, { type: 'application/pdf' })
-    const nav = navigator as any
-    if (nav.canShare?.({ files: [f] })) await nav.share({ files: [f], title: a.song.title })
-    else await deliver(name, 'application/pdf', b)
-  }
-  const segs = (level !== 'advanced' && a.simplified?.[level]) || a.chords
-  const first = (a.lyrics?.lines || []).slice(0, 4)
-  return <Sheet title={t('Send as PDF')} onClose={onClose}>
-    <div className="n-pdfprev">
-      <div style={{ fontWeight: 700, fontSize: 14 }}>{a.song.title}</div>
-      <div style={{ color: '#666', marginBottom: 8 }}>{t('Key')} {keyText(a.key?.name)}{transpose ? ` (${transpose > 0 ? '+' : ''}${transpose})` : ''}{capo ? ` · ${t('Capo')} ${capo}` : ''} · {a.beats?.bpm} BPM</div>
-      {content === 'sheet' && first.length ? first.map((l, k) => <div key={k} dir="auto"><div className="c">{display((l.words.find((w) => w.chords?.length)?.chords || [''])[0] || '') || ' '}</div><div>{l.text}</div></div>)
-        : <div>{changes(segs, 0, 60).slice(0, 16).map((c, k) => <span key={k} className="c" style={{ display: 'inline-block', width: '25%' }}>| {display(c.label)}</span>)}</div>}
-    </div>
-    <div className="n-h2">{t('What to include')}</div>
-    <div className="n-seg"><button className={content === 'sheet' ? 'on acc' : ''} onClick={() => setContent('sheet')}>{t('Chord sheet')}</button><button className={content === 'chords' ? 'on acc' : ''} onClick={() => setContent('chords')}>{t('Chords only')}</button></div>
-    <div className="n-toggle"><span className="n-grow">{t('Chord diagrams at the bottom')} <span className="n-small n-muted">({t(INST_NAME[inst])})</span></span><button className={'n-switch' + (diagrams ? ' on' : '')} onClick={() => setDiagrams(!diagrams)} /></div>
-    <div className="n-toggle"><span className="n-grow">{t('Big print')}</span><button className={'n-switch' + (big ? ' on' : '')} onClick={() => setBig(!big)} /></div>
-    {err && <div className="n-err">{err}</div>}
-    <div className="n-share">
-      <button onClick={run('wa', share)}><span className="si" style={{ color: '#4ADE80' }}><I.whatsapp /></span>WhatsApp</button>
-      <button onClick={run('mail', share)}><span className="si" style={{ color: '#7DD3FC' }}><I.mail /></span>{t('Email')}</button>
-      <button onClick={run('save', (b) => deliver(name, 'application/pdf', b))}><span className="si" style={{ color: 'var(--accent)' }}><I.download /></span>{t('Save PDF')}</button>
-      <button onClick={run('print', (b) => { const u = URL.createObjectURL(b); const w = window.open(u); if (!w) return deliver(name, 'application/pdf', b); setTimeout(() => { try { w.print() } catch { /* viewer prints */ } }, 800) })}><span className="si"><I.print /></span>{t('Print')}</button>
-      <button onClick={run('more', share)}><span className="si"><I.more /></span>{t('More')}</button>
-    </div>
-    {busy && <p className="n-small n-muted" style={{ textAlign: 'center' }}>{t('Making the PDF…')}</p>}
-  </Sheet>
-}

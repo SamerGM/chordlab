@@ -35,7 +35,7 @@ def transcribe(path: str, language: str | None = None) -> dict:
                                       beam_size=5, condition_on_previous_text=False)
     lines = []
     for seg in segments:
-        words = [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word.strip()}
+        words = [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word.strip(), "p": round(float(w.probability), 2)}
                  for w in (seg.words or []) if w.word.strip()]
         if words:
             lines.append({"start": words[0]["start"], "end": words[-1]["end"], "text": seg.text.strip(), "words": words})

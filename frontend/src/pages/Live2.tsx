@@ -1,0 +1,209 @@
+// Listen live (NOW badge, likely next, hold, save as a song) and the Tuner (pick dial, amber ✓).
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../api'
+import { LiveChordDetector, LiveResult } from '../audio/detect'
+import { freqToNote, MicInput, mpm, polyCheck, StringReading } from '../audio/tuner'
+import { display, noteName, notePc, safeParse, SHARPS } from '../chords'
+import { NowBadge, chordColor } from '../components/Views2'
+import { t } from '../i18n'
+import { useSettings } from '../store'
+import { I, Inst, INST_NAME } from '../ui/icons'
+
+const MAJ = [0, 2, 4, 5, 7, 9, 11]
+
+/** Most likely next chords: what followed this chord before (this session), then strong key moves. */
+function likelyNext(hist: string[], cur: string): string[] {
+  const counts: Record<string, number> = {}
+  for (let i = 0; i + 1 < hist.length; i++) if (hist[i] === cur && hist[i + 1] !== cur) counts[hist[i + 1]] = (counts[hist[i + 1]] || 0) + 3
+  // key guess from the chords heard: the major key containing most roots
+  const roots = hist.map((h) => safeParse(h)?.root).filter((r): r is number => r !== null && r !== undefined)
+  let key = 0, best = -1
+  for (let k = 0; k < 12; k++) { const sc = roots.filter((r) => MAJ.includes((r - k + 12) % 12)).length; if (sc > best) { best = sc; key = k } }
+  const c = safeParse(cur)
+  if (c && c.root !== null) {
+    const deg = (c.root - key + 12) % 12
+    const moves: Record<number, number[]> = { 0: [5, 7, 9], 2: [7, 5], 4: [9, 5], 5: [7, 0, 2], 7: [0, 9, 5], 9: [5, 2, 7], 11: [0, 4] }
+    for (const m of moves[deg] || [5, 7]) {
+      const r = (key + m) % 12
+      const minor = [2, 4, 9].includes(m)
+      const lab = `${SHARPS[r]}:${minor ? 'min' : 'maj'}`
+      counts[lab] = (counts[lab] || 0) + 1
+    }
+  }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([l]) => l).filter((l) => l !== cur).slice(0, 3)
+}
+
+export function LivePage2() {
+  const st = useSettings()
+  const inst = (['guitar', 'piano', 'bass'].includes(st.instrument) ? st.instrument : 'guitar') as Inst
+  const [view, setView] = useState<Inst>(inst)
+  const [on, setOn] = useState(false)
+  const [r, setR] = useState<LiveResult | null>(null)
+  const [hold, setHold] = useState(false)
+  const [hist, setHist] = useState<string[]>([])
+  const [err, setErr] = useState('')
+  const [rec, setRec] = useState(true)
+  const [saving, setSaving] = useState('')
+  const det = useRef<LiveChordDetector | null>(null)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const chunks = useRef<Blob[]>([])
+  const holdRef = useRef(false)
+  holdRef.current = hold
+  const start = async () => {
+    try {
+      const d = new LiveChordDetector()
+      d.a4 = st.a4
+      d.onResult = (x) => { if (holdRef.current) return; setR(x); setHist((h) => (h[h.length - 1] === x.label || x.label === 'N' || x.confidence < 0.55 ? h : [...h.slice(-63), x.label])) }
+      await d.start()
+      det.current = d; setOn(true); setErr(''); setHist([])
+      if (rec && 'MediaRecorder' in window) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } })
+        const m = new MediaRecorder(stream)
+        chunks.current = []
+        m.ondataavailable = (e) => e.data.size && chunks.current.push(e.data)
+        m.start(1000)
+        recorder.current = m
+      }
+    } catch (e: any) { setErr(e.message || t('Microphone permission denied')) }
+  }
+  const stop = () => {
+    det.current?.stop(); det.current = null; setOn(false)
+    const m = recorder.current
+    if (m && m.state !== 'inactive') { m.stop(); m.stream.getTracks().forEach((x) => x.stop()) }
+  }
+  useEffect(() => () => stop(), [])
+  const save = async () => {
+    stop()
+    await new Promise((res) => setTimeout(res, 400))
+    if (!chunks.current.length) { setErr(t('Nothing recorded yet.')); return }
+    setSaving(t('Saving…'))
+    try {
+      const type = chunks.current[0].type || 'audio/webm'
+      const fd = new FormData()
+      const name = `${t('Live')} ${new Date().toLocaleString()}`
+      fd.append('file', new File(chunks.current, `live.${type.includes('mp4') ? 'm4a' : 'webm'}`, { type }))
+      fd.append('title', name)
+      const res = await api<{ id: string }>('/api/songs/upload', { method: 'POST', body: fd })
+      location.hash = `#/getting/${res.id}`
+    } catch (e: any) { setErr(e.message) } finally { setSaving('') }
+  }
+  const cur = r && r.label !== 'N' ? r.label : hist[hist.length - 1] || ''
+  const next = useMemo(() => (cur ? likelyNext(hist, cur) : []), [hist, cur])
+  return (
+    <div className="n-page lv">
+      <div className="n-top"><h1>{t('Listen live')}</h1>{on && <span className="lv-dot">● {t('Listening')}</span>}</div>
+      <div className="n-seg" style={{ marginBottom: 12 }}>{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={view === i ? 'on acc' : ''} onClick={() => setView(i)}>{t(INST_NAME[i])}</button>)}</div>
+      <div className="lv-stage">
+        {cur ? <>
+          <div className="lv-now">{t('NOW')}{hold && <span> · {t('held')}</span>}</div>
+          <div className="lv-name" style={{ color: chordColor(cur) }}>{display(cur)}</div>
+          <NowBadge chord={cur} inst={view} size={168} />
+          {r && <div className="lv-conf"><div style={{ width: `${Math.round(r.confidence * 100)}%` }} /></div>}
+          {r?.bass !== null && r?.bass !== undefined && <div className="n-small n-muted">{t('Bass')} {SHARPS[r.bass]}</div>}
+        </> : <div className="lv-idle"><I.live style={{ width: 54, color: '#FFB547' }} /><p>{on ? t('Play or sing a chord…') : t('Play near your phone or laptop. Chords appear as you play.')}</p></div>}
+      </div>
+      {next.length > 0 && <div className="lv-next"><span className="n-small n-muted">{t('Likely next')}</span>{next.map((l) => <b key={l} style={{ color: chordColor(l) }}>{display(l)}</b>)}</div>}
+      <div className="lv-btns">
+        <button className={'primary n-btn' + (on ? ' stop' : '')} onClick={on ? stop : start}>{on ? t('Stop') : <><I.mic style={{ width: 18 }} /> {t('Start listening')}</>}</button>
+        <button className={'n-btn' + (hold ? ' on' : '')} disabled={!on} onClick={() => setHold(!hold)}>{hold ? t('Release') : t('Hold')}</button>
+        <button className="n-btn" disabled={!chunks.current.length && !on} onClick={save}>{t('Save as song')}</button>
+      </div>
+      {!on && <label className="n-toggle"><span className="n-grow">{t('Record while listening')}<div className="n-small n-muted">{t('So you can save it as a song with full chords afterwards')}</div></span><button className={'n-switch' + (rec ? ' on' : '')} onClick={() => setRec(!rec)} /></label>}
+      {saving && <p className="n-small n-muted">{saving}</p>}
+      {err && <div className="n-err">{err}</div>}
+      {hist.length > 0 && <><div className="n-h2">{t('Heard so far')}</div><div className="lv-hist">{hist.map((h, i) => <span key={i} style={{ color: chordColor(h) }}>{display(h)}</span>)}</div></>}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ Tuner
+function PickDial({ cents, ok, note }: { cents: number | null; ok: boolean; note: string }) {
+  const c = cents === null ? 0 : Math.max(-50, Math.min(50, cents))
+  const ang = (c / 50) * 55
+  return (
+    <svg viewBox="0 0 260 290" className="tn-dial">
+      <path d="M130 284C62 230 6 158 6 82 6 36 60 8 130 8s124 28 124 74c0 76-56 148-124 202z" fill="#151C2E" stroke={ok ? '#FFB547' : '#2A3350'} strokeWidth={ok ? 4 : 2} />
+      {Array.from({ length: 21 }).map((_, k) => {
+        const a = ((k - 10) / 10) * 55 * Math.PI / 180
+        const r1 = 96, r2 = k % 5 === 0 ? 80 : 88
+        return <line key={k} x1={130 + Math.sin(a) * r1} y1={150 - Math.cos(a) * r1} x2={130 + Math.sin(a) * r2} y2={150 - Math.cos(a) * r2} stroke={k === 10 ? '#FFB547' : '#4A5574'} strokeWidth={k % 5 === 0 ? 2.5 : 1.3} />
+      })}
+      <text x={60} y={78} fill="#8A94AD" fontSize={13} textAnchor="middle">♭</text>
+      <text x={200} y={78} fill="#8A94AD" fontSize={13} textAnchor="middle">♯</text>
+      <g style={{ transition: 'transform .12s linear', transform: `rotate(${ang}deg)`, transformOrigin: '130px 150px' }}>
+        <line x1={130} y1={150} x2={130} y2={58} stroke={ok ? '#FFB547' : '#E8ECF5'} strokeWidth={3.5} strokeLinecap="round" opacity={cents === null ? 0.25 : 1} />
+      </g>
+      <circle cx={130} cy={150} r={7} fill={ok ? '#FFB547' : '#E8ECF5'} />
+      <text x={130} y={212} textAnchor="middle" fontSize={50} fontWeight={800} fill={ok ? '#FFB547' : '#E8ECF5'} fontFamily="Inter">{note}</text>
+      {ok && <text x={130} y={248} textAnchor="middle" fontSize={26} fill="#FFB547">✓</text>}
+    </svg>
+  )
+}
+
+export function TunerPage2() {
+  const { instrument, tuning, a4, set } = useSettings()
+  const [tunings, setTunings] = useState<Record<string, Record<string, string>>>({})
+  const [inst, setInst] = useState(['bass', 'ukulele'].includes(instrument) ? instrument : 'guitar')
+  const [notes, setNotes] = useState<number[]>([])
+  const [on, setOn] = useState(false)
+  const [mono, setMono] = useState<{ note: string; midi: number; cents: number; freq: number } | null>(null)
+  const [poly, setPoly] = useState<StringReading[]>([])
+  const [mode, setMode] = useState<'mono' | 'poly'>('mono')
+  const [err, setErr] = useState('')
+  const mic = useRef<MicInput | null>(null)
+  const raf = useRef(0)
+  useEffect(() => { api('/api/tunings').then(setTunings).catch(() => {}) }, [])
+  useEffect(() => {
+    const tt = tunings[inst]
+    if (!tt) return
+    const str = tt[tuning] || Object.values(tt)[0]
+    setNotes(str.split(' ').map((n) => { const m = /^([A-G][#b]?)(-?\d)$/.exec(n)!; return 12 * (+m[2] + 1) + notePc(m[1]) }))
+  }, [inst, tuning, tunings])
+  const start = async () => {
+    try {
+      const m = new MicInput()
+      await m.start(32768)
+      mic.current = m; setOn(true); setErr('')
+      const td = new Float32Array(4096)
+      const fd = new Float32Array(m.analyser!.frequencyBinCount)
+      const loop = () => {
+        raf.current = requestAnimationFrame(loop)
+        const an = mic.current?.analyser
+        if (!an) return
+        an.getFloatTimeDomainData(td)
+        const p = mpm(td, m.ctx!.sampleRate)
+        if (p.freq > 0 && p.clarity > 0.88) { const n = freqToNote(p.freq, a4); setMono({ note: noteName(n.midi).replace(/-?\d+$/, ''), midi: n.midi, cents: n.cents, freq: p.freq }) }
+        an.getFloatFrequencyData(fd)
+        setPoly(polyCheck(fd, m.ctx!.sampleRate, an.fftSize, notes, a4))
+      }
+      loop()
+    } catch (e: any) { setErr(e.message || t('Microphone permission denied')) }
+  }
+  const stop = () => { cancelAnimationFrame(raf.current); mic.current?.stop(); mic.current = null; setOn(false) }
+  useEffect(() => () => stop(), [])
+  const ok = !!mono && Math.abs(mono.cents) < 5
+  const target = mono ? notes.reduce((b, n) => (Math.abs(n - mono.midi) < Math.abs(b - mono.midi) ? n : b), notes[0] ?? 0) : -1
+  return (
+    <div className="n-page tn">
+      <div className="n-top"><a className="n-iconbtn btn" href="#/tools" aria-label={t('Back')}><I.back /></a><h1>{t('Tuner')}</h1></div>
+      <div className="n-seg" style={{ marginBottom: 8 }}>{['guitar', 'bass', 'ukulele'].map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => { setInst(i); set({ tuning: Object.keys(tunings[i] || { standard: '' })[0] }) }}>{t(i[0].toUpperCase() + i.slice(1))}</button>)}</div>
+      <div className="n-row" style={{ gap: 8, marginBottom: 6 }}>
+        <select className="n-input" style={{ marginBottom: 0 }} value={tuning} onChange={(e) => set({ tuning: e.target.value })}>{Object.keys(tunings[inst] || { standard: '' }).map((x) => <option key={x} value={x}>{x}</option>)}</select>
+        <div className="ex-step" style={{ flex: 'none' }}><button onClick={() => set({ a4: Math.max(415, a4 - 1) })}>−</button><span style={{ minWidth: 70 }}>A4 {a4}</span><button onClick={() => set({ a4: Math.min(466, a4 + 1) })}>+</button></div>
+      </div>
+      {mode === 'mono' ? <>
+        <PickDial cents={mono?.cents ?? null} ok={ok} note={mono?.note || '–'} />
+        <div className="tn-read">{mono ? `${mono.cents > 0 ? '+' : ''}${mono.cents} ${t('cents')} · ${mono.freq.toFixed(1)} Hz` : on ? t('Play one string') : t('Tap Start, then play one string')}</div>
+        <div className="tn-strings">{notes.map((n, i) => <span key={i} className={n === target ? (ok ? 'ok' : 'on') : ''}>{noteName(n).replace(/-?\d+$/, '')}{n === target && ok && ' ✓'}</span>)}</div>
+      </> : <div className="tn-poly">{poly.map((s, i) => {
+        const good = s.cents !== null && Math.abs(s.cents) < 5
+        return <div key={i} className="row"><b>{noteName(s.midi).replace(/-?\d+$/, '')}</b>
+          <div className="bar"><i style={{ left: `${50 + Math.max(-50, Math.min(50, s.cents ?? 0))}%`, opacity: s.cents === null ? 0.15 : 1, background: good ? '#FFB547' : '#E8ECF5' }} /><u /></div>
+          <span className={good ? 'ok' : 'n-muted'}>{s.cents === null ? t('not heard') : good ? '✓' : `${s.cents > 0 ? '+' : ''}${s.cents}¢`}</span></div>
+      })}<p className="n-small n-muted">{t('Strum all open strings and let them ring.')}</p></div>}
+      <div className="n-seg" style={{ margin: '12px 0' }}><button className={mode === 'mono' ? 'on acc' : ''} onClick={() => setMode('mono')}>{t('One string')}</button><button className={mode === 'poly' ? 'on acc' : ''} onClick={() => setMode('poly')}>{t('All strings')}</button></div>
+      <button className="primary n-btn block" onClick={on ? stop : start}>{on ? t('Stop') : <><I.mic style={{ width: 18 }} /> {t('Start')}</>}</button>
+      {err && <div className="n-err">{err}</div>}
+    </div>
+  )
+}
