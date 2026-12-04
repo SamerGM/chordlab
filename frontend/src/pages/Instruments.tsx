@@ -7,10 +7,13 @@ import { t } from '../i18n'
 import { DRUM_CH, getSynth, GM, pluck, voicing } from '../audio/synth'
 import { useSettings } from '../store'
 import { isFlatKey } from './Sing'
+import { I, InstIcon } from '../ui/icons'
+import { GuitarBox, OPEN_SHAPES, PianoKeys } from '../ui/diagrams'
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 
 type Inst = 'piano' | 'acoustic' | 'electric' | 'bass' | 'drums'
-const INSTS: [Inst, string, string][] = [['piano', 'Piano', '🎹'], ['acoustic', 'Acoustic guitar', '🎸'], ['electric', 'Electric guitar', '⚡'], ['bass', 'Bass guitar', '🎸'], ['drums', 'Drums', '🥁']]
+const INSTS: [Inst, string][] = [['acoustic', 'Guitar'], ['piano', 'Piano'], ['bass', 'Bass'], ['drums', 'Drums']]
+const SOLF = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si']
 const GUITAR = [40, 45, 50, 55, 59, 64]
 const BASS = [28, 33, 38, 43]
 const MAJOR = ['', 'm', 'm', '', '', 'm', 'dim'], MINOR = ['m', 'dim', '', 'm', 'm', '', '']
@@ -34,7 +37,8 @@ function useSynth() {
 
 export function InstrumentsPage() {
   const s = useSettings()
-  const [inst, setInst] = useState<Inst>('piano')
+  const fav: Inst = s.instrument === 'piano' ? 'piano' : s.instrument === 'bass' ? 'bass' : 'acoustic'
+  const [inst, setInst] = useState<Inst>(fav)
   const [keyRoot, setKeyRoot] = useState(0)
   const [minor, setMinor] = useState(false)
   const [songs, setSongs] = useState<SongRow[]>([])
@@ -56,11 +60,12 @@ export function InstrumentsPage() {
   const chords = useMemo(() => songChords || diatonic(keyRoot, minor, flats), [songChords, keyRoot, minor, flats])
 
   return (
-    <div className="instruments">
+    <div className="instruments n-page">
+      <div className="n-top"><h1>{t('Play')}</h1></div>
+      <div className="n-seg" style={{ marginBottom: 10 }}>{INSTS.map(([k, l]) => <button key={k} className={(inst === k || (k === 'acoustic' && inst === 'electric')) ? 'on acc' : ''} onClick={() => setInst(k)}>{t(l)}{k === fav && <I.star style={{ width: 10, height: 10, marginInlineStart: 3 }} />}</button>)}</div>
       <div className="row wrap">
-        <div className="seg">{INSTS.map(([k, l, ic]) => <button key={k} className={inst === k ? 'on' : ''} onClick={() => setInst(k)}>{ic} {t(l)}</button>)}</div>
-        <span className="spacer" />
         {inst !== 'drums' && <>
+          {(inst === 'acoustic' || inst === 'electric') && <div className="n-seg"><button className={inst === 'acoustic' ? 'on' : ''} onClick={() => setInst('acoustic')}>{t('Acoustic')}</button><button className={inst === 'electric' ? 'on' : ''} onClick={() => setInst('electric')}>{t('Electric')}</button></div>}
           <label>{t('Chords from')} <select value={songId} onChange={(e) => setSongId(e.target.value)}>
             <option value="">{t('Key')}…</option>
             {songs.filter((x) => x.state === 'done' || x.state === 'ready').map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
@@ -91,9 +96,11 @@ export function InstrumentsPage() {
 
 // ------------------------------------------------------------------ chord strip
 function ChordStrip({ chords, active, onPick, flats }: { chords: string[]; active: string; onPick: (c: string) => void; flats: boolean }) {
-  return <div className="chord-strip">{chords.map((c) => (
-    <button key={c} className={'cc ' + (active === c ? 'on' : '')} onPointerDown={(e) => { e.preventDefault(); onPick(c) }}>{display(c, flats)}</button>
-  ))}</div>
+  return <div className="n-cstrip">{chords.map((c) => {
+    const p = parse(c)
+    return <button key={c} className={active === c ? 'on' : ''} onPointerDown={(e) => { e.preventDefault(); onPick(c) }}>
+      <b>{display(c, flats)}</b><small>{p.root !== null ? SOLF[p.root] : ''}</small></button>
+  })}</div>
 }
 
 // ------------------------------------------------------------------ piano
@@ -105,7 +112,7 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
   const [chord, setChord] = useState('')
   const pointers = useRef(new Map<number, number>())
   const lo = 12 * (oct + 1) // C of the selected octave
-  const span = window.innerWidth < 700 ? 15 : 25
+  const span = window.innerWidth < 700 ? 12 : 17
   useEffect(() => { synth.programChange(0, prog) }, [prog])
   const on = (m: number) => { synth.noteOn(0, m, 100); setDown((d) => new Set(d).add(m)) }
   const off = (m: number) => { synth.noteOff(0, m); setDown((d) => { const n = new Set(d); n.delete(m); return n }) }
@@ -131,7 +138,7 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
     const notes = pitchClasses(ch).map((pc) => base + ((pc - ch.root! + 12) % 12))
     const bass = (ch.bass ?? ch.root) + 12 * oct
     ;[bass, ...notes].forEach((n) => pluck(synth, 0, n, 92, 1600))
-    setDown(new Set(notes)); setTimeout(() => setDown(new Set()), 400)
+    setDown(new Set(notes.map((n) => lo + ((n - lo) % 12 + 12) % 12)))
   }
   return (
     <div className="card">
@@ -143,8 +150,9 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
         <span className="muted small">{t('Computer keys: A W S E D F T G Y H U J K')}</span>
       </div>
       <ChordStrip chords={chords} active={chord} onPick={playChord} flats={flats} />
+      {chord && <div style={{ textAlign: 'center', margin: '8px 0' }}><b style={{ fontSize: 26, color: 'var(--accent)' }}>{display(chord, flats)}</b><div className="n-small n-muted">{pitchClasses(parse(chord)).map((p) => noteName(p + 60, flats).replace(/\d/, '')).join(' · ')}</div></div>}
       <div className="touch-piano" onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}>
-        {whites.map((m, i) => <div key={m} data-midi={m} className={'tw' + (down.has(m) ? ' down' : '')} style={{ left: `${i * ww}%`, width: `${ww}%` }}>{m % 12 === 0 && <span>{noteName(m, flats)}</span>}</div>)}
+        {whites.map((m, i) => <div key={m} data-midi={m} className={'tw' + (down.has(m) ? ' down' : '')} style={{ left: `${i * ww}%`, width: `${ww}%` }}>{(down.has(m) || m % 12 === 0) && <span>{noteName(m, flats).replace(down.has(m) ? /\d/ : /$^/, '')}</span>}</div>)}
         {keys.filter((m) => [1, 3, 6, 8, 10].includes(m % 12)).map((m) => {
           const i = whites.indexOf(m - 1)
           return <div key={m} data-midi={m} className={'tb' + (down.has(m) ? ' down' : '')} style={{ left: `${(i + 1) * ww - ww * 0.3}%`, width: `${ww * 0.6}%` }} />

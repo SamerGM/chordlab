@@ -14,6 +14,8 @@ import { Onboarding, Splash } from './pages/Onboarding'
 import { HomePage, LibraryPage } from './pages/Home2'
 import { FindPage, GettingPage } from './pages/Find'
 import Song2 from './pages/Song2'
+import { MetronomePage } from './pages/Metronome'
+import { ChordFinderPage, TransposePage } from './pages/ChordTools'
 import { I, Inst, INST_NAME, InstIcon } from './ui/icons'
 
 function useHash() {
@@ -74,6 +76,9 @@ function AppInner() {
         {page === 'sheet' && arg && <div className="app"><SheetView key={arg} id={arg} go={go} /></div>}
         {page === 'live' && <div className="app"><LivePage /></div>}
         {page === 'tuner' && <div className="app"><TunerPage /></div>}
+        {page === 'metronome' && <MetronomePage />}
+        {page === 'finder' && <ChordFinderPage />}
+        {page === 'transpose' && <TransposePage />}
         {page === 'trainer' && <div className="app"><TrainerPage /></div>}
         {page === 'setlists' && <div className="app"><Setlists go={go} /></div>}
         {page === 'oldlibrary' && <div className="app"><Library go={go} /></div>}
@@ -85,14 +90,20 @@ function AppInner() {
 }
 
 function ToolsHub() {
-  const items: [string, string, string, keyof typeof I][] = [
-    ['#/tuner', 'Tuner', 'Tune guitar, bass and more', 'tempo'], ['#/trainer', 'Chord trainer', 'Practise changes, get feedback', 'grid'],
-    ['#/sheets', 'Chord sheets', 'Write or paste lyrics with chords', 'sheet'], ['#/sing', 'Sing a melody', 'Hum it, get chords that fit', 'sing'],
-    ['#/setlists', 'Setlists', 'Order songs for a gig or service', 'library'], ['#/oldlibrary', 'Upload & manage songs', 'Classic library with tags and bulk actions', 'file'],
-    ['#/settings', 'Settings', 'Instrument, chords, language, engine', 'settings'],
+  const items: [string, string, string, keyof typeof I, string][] = [
+    ['#/trainer', 'Chord trainer', 'Practise changes; the mic checks you', 'grid', '#E9A8F2'],
+    ['#/finder', 'Chord finder', 'Tap keys or frets, get the chord name', 'search', '#7DD3FC'],
+    ['#/transpose', 'Transpose and capo', 'Any chords to any key, best capo', 'key', '#FDBA74'],
+    ['#/setlists', 'Setlists', 'Order songs for Sunday or a gig', 'library', '#C4B5FD'],
+    ['#/oldlibrary', 'Upload and manage songs', 'Classic library with tags and bulk actions', 'file', '#8A94AD'],
+    ['#/settings', 'Settings', 'Instrument, chords, lyrics, engine', 'settings', '#8A94AD'],
   ]
   return <div className="n-page"><div className="n-top"><h1>{t('Tools')}</h1></div>
-    {items.map(([h, n, d, ic]) => { const Ic = I[ic] as any; return <a key={h} href={h} className="n-songrow"><span className="n-thumb" style={{ color: 'var(--accent)' }}><Ic style={{ width: 26 }} /></span><span className="n-grow"><span className="t" style={{ display: 'block' }}>{t(n)}</span><span className="n-small n-muted">{t(d)}</span></span><span className="n-muted">›</span></a> })}
+    <div className="n-row" style={{ gap: 8, marginBottom: 12, alignItems: 'stretch' }}>
+      {([['#/tuner', 'Tuner', 'Guitar, bass or any note', 'tempo'], ['#/metronome', 'Metronome', 'With tap tempo', 'metronome']] as const).map(([h, n, d, ic]) => { const Ic = I[ic] as any; return (
+        <a key={h} href={h} className="n-bigtool btn"><span className="i"><Ic /></span><b>{t(n)}</b><span>{t(d)}</span></a>) })}
+    </div>
+    {items.map(([h, n, d, ic, col]) => { const Ic = I[ic] as any; return <a key={h} href={h} className="n-songrow"><span className="n-thumb" style={{ color: col, width: 44, height: 44 }}><Ic style={{ width: 22 }} /></span><span className="n-grow"><span className="t" style={{ display: 'block' }}>{t(n)}</span><span className="n-small n-muted">{t(d)}</span></span><span className="n-muted">›</span></a> })}
   </div>
 }
 
@@ -132,10 +143,10 @@ function SettingsPage({ health }: { health: any }) {
           <InstIcon inst={i} size={44} /><b style={{ fontSize: 14, margin: 0 }}>{t(INST_NAME[i])}</b></button>))}</div>
       <div className="n-h2">{t('Chords')}</div>
       <div className="n-set">
-        <label>{t('Chord complexity')} <select value={s.level} onChange={(e) => s.set({ level: e.target.value as any })}>{LEVELS.map((l) => <option key={l.id} value={l.id}>{t(l.name)} ({l.icon})</option>)}</select></label>
+        <label>{t('Chord complexity')} <select value={s.level} onChange={(e) => s.set({ level: e.target.value as any })}>{LEVELS.map((l) => <option key={l.id} value={l.id}>{t(l.name)} {'★'.repeat(l.stars)}</option>)}</select></label>
         <label>{t('I am a')} <select value={s.role} onChange={(e) => s.set({ role: e.target.value as any })}><option value="musician">{t('Musician')}</option><option value="singer">{t('Singer')}</option></select></label>
         <label>{t('Default song view')} <select value={s.songView} onChange={(e) => s.set({ songView: e.target.value as any, rememberView: !!e.target.value })}>
-          <option value="">{t('Ask for each song')}</option><option value="bars">{t('Bars')}</option><option value="sections">{t('Sections')}</option><option value="sheet">{t('Chord sheet')}</option><option value="focus">{t('Focus line')}</option><option value="diagrams">{t('Diagrams')}</option></select></label>
+          <option value="">{t('Ask for each song')}</option><option value="bars">{t('Bars')}</option><option value="beatgrid">{t('Beat grid')}</option><option value="sheet">{t('Chord sheet')}</option><option value="focus">{t('Focus line')}</option><option value="diagrams">{t('Diagrams')}</option></select></label>
         {s.instrument !== 'piano' && <label>{t("Tuning")} <select value={s.tuning} onChange={(e) => s.set({ tuning: e.target.value })}>
           {Object.entries(tunings[s.instrument] || { standard: '' }).map(([k, v]) => <option key={k} value={k}>{k.replace(/_/g, ' ')}{v ? ' — ' + v : ''}</option>)}</select></label>}
         <label>{t('Chord names')} <select value={s.notation} onChange={(e) => s.set({ notation: e.target.value as any })}>
@@ -145,6 +156,17 @@ function SettingsPage({ health }: { health: any }) {
         <label>{t('Pinned chord diagrams on songs')} <input type="checkbox" checked={s.diagramStrip} onChange={(e) => s.set({ diagramStrip: e.target.checked })} /></label>
         <label>{t("Left-handed diagrams")} <input type="checkbox" checked={s.leftHanded} onChange={(e) => s.set({ leftHanded: e.target.checked })} /></label>
         <label>{t("Reference pitch A4")} <input type="number" min={415} max={466} value={s.a4} onChange={(e) => s.set({ a4: +e.target.value })} /></label>
+      </div>
+      <div className="n-h2">{t('Lyrics')}</div>
+      <div className="n-set">
+        <label>{t('Arabic songs')} <select value={s.arLyrics} onChange={(e) => s.set({ arLyrics: e.target.value as any })}><option value="ar">{t('Arabic')}</option><option value="ar+franco">{t('Arabic')} + Franco</option><option value="ar+en">{t('Arabic')} + {t('English')}</option></select></label>
+        <label>{t('English songs')} <select value={s.enLyrics} onChange={(e) => s.set({ enLyrics: e.target.value as any })}><option value="en">{t('English only')}</option><option value="en+arletters">{t('English')} + {t('Arabic letters')}</option><option value="en+ar">{t('English')} + {t('Arabic')}</option></select></label>
+        <label>{t('Show lyrics on songs')} <input type="checkbox" checked={s.lyricsOn} onChange={(e) => s.set({ lyricsOn: e.target.checked })} /></label>
+        <div style={{ display: 'block' }}><span>{t('Franco letters')}</span><div className="n-small n-muted">ع 3 · خ 5 · ح 7 · ء 2 · ق q · ط 6 · غ 3'</div></div>
+      </div>
+      <div className="n-h2">{t('Song screen')}</div>
+      <div className="n-set">
+        <label>{t('Countdown to next chord')} <select value={s.countdown} onChange={(e) => s.set({ countdown: e.target.value as any })}><option value="beats">{t('Beats')}</option><option value="seconds">{t('Seconds')}</option></select></label>
       </div>
       <div className="n-h2">{t('App')}</div>
       <div className="n-set">

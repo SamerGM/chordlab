@@ -134,7 +134,7 @@ export function TunerPage() {
       {mode === 'mono' ? (
         <div className="meter">
           <div className="note">{mono?.note ?? '—'}</div>
-          <div className="dial"><div className="needle" style={{ left: `${50 + needle}%`, background: Math.abs(needle) < 5 ? '#22c55e' : '#f59e0b' }} /><div className="zero" /></div>
+          <div className="dial"><div className="needle" style={{ left: `${50 + needle}%`, background: Math.abs(needle) < 5 ? '#FFB547' : '#5A6680' }} /><div className="zero" /></div>
           <div className="muted">{mono ? `${mono.cents > 0 ? '+' : ''}${mono.cents} cents · ${mono.freq.toFixed(1)} Hz` : 'play a single string'}</div>
           <div className="strings">{notes.map((n, i) => <span key={i} className={mono && noteName(n) === mono.note ? 'on' : ''}>{noteName(n)}</span>)}</div>
         </div>
@@ -143,7 +143,7 @@ export function TunerPage() {
           {poly.map((s, i) => (
             <div key={i} className="pstring">
               <b>{noteName(s.midi)}</b>
-              <div className="dial small"><div className="needle" style={{ left: `${50 + Math.max(-50, Math.min(50, s.cents ?? 0))}%`, opacity: s.cents === null ? 0.15 : 1, background: s.cents !== null && Math.abs(s.cents) < 5 ? '#22c55e' : '#f59e0b' }} /><div className="zero" /></div>
+              <div className="dial small"><div className="needle" style={{ left: `${50 + Math.max(-50, Math.min(50, s.cents ?? 0))}%`, opacity: s.cents === null ? 0.15 : 1, background: s.cents !== null && Math.abs(s.cents) < 5 ? '#FFB547' : '#5A6680' }} /><div className="zero" /></div>
               <span className="muted">{s.cents === null ? 'not heard' : `${s.cents > 0 ? '+' : ''}${s.cents}¢`}</span>
             </div>
           ))}

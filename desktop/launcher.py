@@ -165,14 +165,14 @@ def gui(engine: Engine) -> None:
     from tkinter import ttk
     ctx = engine.ctx
     root = tk.Tk()
-    root.title("ChordLab")
+    root.title("Chord Lab")
     root.geometry("440x300")
     root.resizable(False, False)
     frm = ttk.Frame(root, padding=16)
     frm.pack(fill="both", expand=True)
-    ttk.Label(frm, text="ChordLab is running", font=("Helvetica", 15, "bold")).pack(anchor="w")
+    ttk.Label(frm, text="Chord Lab is running", font=("Helvetica", 15, "bold")).pack(anchor="w")
     ttk.Label(frm, text="Chords, stems, lyrics and sheet music — all on this computer.").pack(anchor="w", pady=(2, 10))
-    ttk.Button(frm, text="Open ChordLab", command=lambda: webbrowser.open(engine.local_url)).pack(fill="x")
+    ttk.Button(frm, text="Open Chord Lab", command=lambda: webbrowser.open(engine.local_url)).pack(fill="x")
     lan = tk.BooleanVar(value=ctx["settings"]["lan"])
     info = tk.StringVar()
 

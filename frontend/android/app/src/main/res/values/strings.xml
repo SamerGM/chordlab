@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ChordLab</string>
-    <string name="title_activity_main">ChordLab</string>
+    <string name="app_name">Chord Lab</string>
+    <string name="title_activity_main">Chord Lab</string>
     <string name="package_name">com.samer.chordlab</string>
     <string name="custom_url_scheme">com.samer.chordlab</string>
 </resources>

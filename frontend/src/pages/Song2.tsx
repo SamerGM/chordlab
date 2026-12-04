@@ -13,16 +13,19 @@ import { deliver } from '../export'
 import { keyText, sectionName, t } from '../i18n'
 import { Level, LEVELS, SongView, useFlats, useSettings } from '../store'
 import { I, Inst, INST_NAME } from '../ui/icons'
+import { BarsView, BeatGrid, CountRing, Dia, DiagramQueue, NowBadge, chordColor, useTimeline } from '../components/Views2'
+import { franco, isArabic, Stars } from '../ui/bits'
 
 const VIEWS: { id: SongView; name: string; desc: string; icon: keyof typeof I; lyrics: boolean }[] = [
-  { id: 'bars', name: 'Bars', desc: '4 bars per row, the bar playing now is framed', icon: 'bars', lyrics: false },
-  { id: 'sections', name: 'Sections', desc: 'One card per part: Verse, Chorus…', icon: 'sections', lyrics: false },
-  { id: 'diagrams', name: 'Diagrams', desc: 'Big NOW and NEXT chord shapes', icon: 'grid', lyrics: false },
+  { id: 'bars', name: 'Bars', desc: '2 big bars per row, the bar playing now is framed', icon: 'bars', lyrics: false },
+  { id: 'beatgrid', name: 'Beat grid', desc: '4 beats per measure, chords on the exact beat', icon: 'grid', lyrics: false },
+  { id: 'diagrams', name: 'Diagrams', desc: 'NOW and NEXT shapes for your instrument', icon: 'view', lyrics: false },
   { id: 'sheet', name: 'Chord sheet', desc: 'Chords on the exact words', icon: 'sheet', lyrics: true },
   { id: 'focus', name: 'Focus line', desc: 'One big line at a time, for the stage', icon: 'focus', lyrics: true },
 ]
-const TYPES = ['', 'm', '7', 'm7', 'maj7', 'm9', 'sus4', 'sus2', 'add9', 'dim', '6', '9']
+const TYPES = ['', 'm', '7', 'm7', 'maj7', '6', 'sus4', 'sus2', 'add9', 'dim', 'aug', 'm9']
 
+const SOLFEGE = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si']
 type Tab = 'chords' | 'sheet' | 'stems'
 type Word = { start: number; end: number; word: string; chord: string | null; segIdx: number; bar: boolean }
 type Line = { start: number; end: number; words: Word[]; inst?: { label: string; segIdx: number }[] }
@@ -163,8 +166,30 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     return out
   }, [a, segs])
   const curLine = useMemo(() => { let k = -1; lines.forEach((l, i) => { if (l.start <= time + 0.05) k = i }); return k }, [lines, time])
+  const tl = useTimeline(a, segs, time)
+  const words = useMemo(() => (a?.lyrics?.lines || []).flatMap((l) => l.words.map((w) => ({ start: w.start, word: w.word }))), [a?.lyrics])
+  const arabicSong = useMemo(() => isArabic((a?.lyrics?.lines || []).slice(0, 4).map((l) => l.text).join(' ')), [a?.lyrics])
+  const [click, setClick] = useState(false)
+  useEffect(() => { if (player.current) { player.current.metronome = click; player.current.countInBars = click ? 1 : 0 } }, [click, loading])
+  useEffect(() => { if (a?.id) st.set({ opened: { ...useSettings.getState().opened, [a.id]: Date.now() } }) }, [a?.id])
+  const helper = (text: string) => {
+    if (!text) return ''
+    if (isArabic(text)) return st.arLyrics === 'ar+franco' ? franco(text) : ''
+    return ''
+  }
 
   // ----- edits -----
+  const [chordsUnlocked, setChordsUnlocked] = useState(false)
+  const [mix, setMix] = useState<'original' | 'karaoke' | 'practice' | 'vocals'>('original')
+  const applyMix = (k: typeof mix) => {
+    setMix(k); setUseStems(true)
+    const names = a?.stems || []
+    const isVoc = (n: string) => /vocal|voice|lead|back/i.test(n)
+    const mine = (n: string) => (inst === 'bass' ? /bass/i : inst === 'piano' ? /piano|keys/i : /guitar|other/i).test(n)
+    const m: Record<string, boolean> = {}
+    names.forEach((n) => { m[n] = k === 'karaoke' ? /vocal|lead/i.test(n) && !/back/i.test(n) : k === 'practice' ? mine(n) : k === 'vocals' ? !isVoc(n) : false })
+    setMutes(m); setSolos({})
+  }
   const startEdit = () => { setEdit(segs.map((s) => ({ ...s }))); setUndo([]); setTab('chords') }
   const commit = (next: Seg[]) => { setUndo((u) => [...u.slice(-50), edit || segs]); setEdit(next) }
   const unshift = (l: string) => { const c = safeParse(l); return c && c.root !== null ? toLabel(tr(c, -shift)) : l }
@@ -184,6 +209,19 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       next.forEach((s, k) => { if (k === editing.i || (all && s.label === old)) s.label = lab })
     }
     commit(next); setEditing(null)
+  }
+  /** Move a chord change to the previous/next beat (half beat with fine=true). */
+  const nudge = (i: number, dir: -1 | 1, fine = false) => {
+    if (!edit || i <= 0 || i >= edit.length) return
+    const beats = a?.beats?.beats || []
+    const cur = edit[i].start
+    let target: number
+    if (fine) { const k = tl.beatAt(cur); const step = ((beats[k + 1] ?? cur + 0.5) - (beats[k] ?? cur)) / 2; target = cur + dir * step }
+    else { const k = tl.beatAt(cur + (dir > 0 ? 0.03 : -0.03)); target = dir > 0 ? (beats[k + 1] ?? cur) : (beats[Math.abs(beats[k] - cur) < 0.03 ? k - 1 : k] ?? cur) }
+    if (target <= edit[i - 1].start + 0.05 || target >= edit[i].end - 0.05) return
+    const next = edit.map((x) => ({ ...x }))
+    next[i - 1].end = target; next[i].start = target
+    commit(next)
   }
   const save = async () => {
     if (!edit) return
@@ -227,41 +265,8 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     </div>
   )
 
-  const barsView = !bars.length ? sectionsView0() : (
-    <div className="n-bars">
-      {bars.map((b, bi) => {
-        const sec = (a.sections || []).find((s) => Math.abs(s.start - b.start) < 0.6 * (60 / (a.beats?.bpm || 120)) * (a.beats?.beats_per_bar || 4))
-        const cells: { label: string; segIdx: number; start: number }[] = []
-        b.beats.forEach((bt) => { const k = segIndexAt(segs, bt + 0.02); const l = k >= 0 ? segs[k].label : 'N'; if (!cells.length || cells[cells.length - 1].label !== l) cells.push({ label: l, segIdx: k, start: bt }) })
-        const cell = (c: typeof cells[0], k: number) => {
-          const prev = bi > 0 && k === 0 ? (() => { const pb = bars[bi - 1]; const pk = segIndexAt(segs, pb.beats[pb.beats.length - 1] + 0.02); return pk >= 0 ? segs[pk].label : '' })() : (k > 0 ? cells[k - 1].label : '')
-          const same = c.label === prev && !edit
-          return <div key={k} className={(c.label === 'N' ? 'cell rest' : ccClass(shown(c.label), 'cell')) + (edit ? ' edit' : '')} style={c.label !== 'N' ? ccStyle(shown(c.label)) : undefined}
-            onClick={(e) => { e.stopPropagation(); edit ? setEditing({ i: c.segIdx }) : seek(c.start) }}>{same ? <span style={{ opacity: .5 }}>%</span> : <bdi>{nm(c.label)}</bdi>}</div>
-        }
-        return <BarWrap key={bi} label={sec ? sectionName(sec.name) : ''}>
-          <div className={'n-bar' + (bi === curBar ? ' now' : bi < curBar ? ' past' : '')} onClick={() => seek(b.start)}>{cells.map(cell)}</div>
-        </BarWrap>
-      })}
-    </div>
-  )
-
-  function sectionsView0() {
-    const secs = a!.sections?.length ? a!.sections : [{ start: 0, end: dur, name: 'Song', label: 'Song', group: 'A', bars: 0 }]
-    const cards: { name: string; start: number; end: number; chords: { label: string; i: number; start: number }[]; times: number }[] = []
-    secs.forEach((s) => {
-      const ch = changes(segs, s.start, s.end)
-      const last = cards[cards.length - 1]
-      if (last && last.name === s.name && last.chords.map((c) => c.label).join() === ch.map((c) => c.label).join()) { last.times++; last.end = s.end } else cards.push({ name: s.name, start: s.start, end: s.end, chords: ch, times: 1 })
-    })
-    return <div>{cards.map((c, k) => (
-      <div key={k} className={'n-seccard' + (time >= c.start && time < c.end ? ' now' : '')} onClick={() => seek(c.start)}>
-        <div className="hd">{sectionName(c.name)}{c.times > 1 && <span className="x">×{c.times}</span>}<span className="n-muted n-small" style={{ marginInlineStart: 'auto', fontWeight: 400 }}>{fmtTime(c.start)}</span></div>
-        <div className="n-chordrow">{c.chords.map((x, j) => <C key={j} l={x.label} cls={(ci === x.i ? 'now' : '') + (edit ? ' next' : '')} onClick={() => tapChord(x.i)} />)}</div>
-      </div>
-    ))}</div>
-  }
-  const sectionsView = sectionsView0()
+  const barsView = <BarsView a={a} segs={segs} time={time} tl={tl} nm={nm} shown={shown} onSeek={seek} editing={!!edit} onEdit={(i) => setEditing({ i })} words={st.lyricsOn ? words : []} />
+  const beatgridView = <BeatGrid a={a} segs={segs} time={time} nm={nm} shown={shown} onSeek={seek} editing={!!edit} onEdit={(i, at) => setEditing(i >= 0 && segs[i] && Math.abs(segs[i].start - at) < 0.1 ? { i } : { i: -1, at })} words={st.lyricsOn ? words : []} rtl={arabicSong} perRow={typeof window !== 'undefined' && window.innerWidth >= 640 ? 4 : 2} />
 
   const lineEl = (ln: Line, k: number, big = false) => ln.inst
     ? <div key={k} className="n-inst">{ln.inst.map((x, j) => <C key={j} l={x.label} cls={'sm' + (ci === x.segIdx ? ' now' : '')} onClick={() => tapChord(x.segIdx)} />)}<span className="n-muted n-small">{t('instrumental')}</span></div>
@@ -279,46 +284,51 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         </span>
       })}
     </div>
+  const lineWithHelp = (ln: Line, k: number, big = false) => {
+    const h = ln.inst ? '' : helper(ln.words.map((w) => w.word).join(' '))
+    return <div key={k}>{lineEl(ln, k, big)}{h && <div className="n-lyhelp" style={big ? { textAlign: 'center' } : undefined}>{h}</div>}</div>
+  }
 
-  const sheetView = !lines.length ? <>{noLyrics}{barsView}</> : <div className="n-sheet">{lines.map((ln, k) => {
+  const sheetView = !lines.length || !st.lyricsOn ? <>{!lines.length && noLyrics}{barsView}</> : <div className="n-sheet">{lines.map((ln, k) => {
     const sec = !ln.inst ? sectionAt(ln.start) : undefined
     const prevSec = k > 0 ? sectionAt(lines[k - 1].start) : undefined
-    return <div key={k}>{sec && sec !== prevSec && <div className="n-section-label">{sectionName(sec.name)}</div>}{lineEl(ln, k)}</div>
+    return <div key={k}>{sec && sec !== prevSec && <div className="n-section-label">{sectionName(sec.name)}</div>}{lineWithHelp(ln, k)}</div>
   })}</div>
 
   const beatsInBar = a.beats?.beats_per_bar || 4
   const beatPos = (() => { const b = a.beats; if (!b) return 0; const k = b.beats.findIndex((x, i) => x <= time && (b.beats[i + 1] ?? 1e9) > time); return k >= 0 ? b.positions[k] : 0 })()
   const focusView = (
     <div className="n-focus">
-      {lines.length ? <>
+      {lines.length && st.lyricsOn ? <>
         <div className="prev">{curLine > 0 && lines[curLine - 1].words.map((w) => w.word).join(' ')}</div>
-        <div className="cur">{curLine >= 0 ? lineEl(lines[curLine], curLine, true) : <span className="n-muted">{t('Press play')}</span>}</div>
+        <div className="cur">{curLine >= 0 ? lineWithHelp(lines[curLine], curLine, true) : <span className="n-muted">{t('Press play')}</span>}</div>
         <div className="nextl">{lines[curLine + 1]?.words.map((w) => w.word).join(' ') || (lines[curLine + 1]?.inst ? t('instrumental') : '')}</div>
-      </> : noLyrics}
-      <div className="n-beats">{Array.from({ length: beatsInBar }).map((_, k) => <i key={k} className={playing && beatPos === k + 1 ? 'on' : ''} />)}</div>
-      <div className="n-bignow">
-        <div className="n-pop"><span className="n-small n-muted">{t('NOW')}</span><C l={nowLabel} cls="lg now" onClick={() => openShape(nowLabel)} /></div>
-        {nextLabel && <div className="n-pop" style={{ opacity: .7 }}><span className="n-small n-muted">{t('NEXT')}</span><C l={nextLabel} cls="lg next" onClick={() => openShape(nextLabel)} /></div>}
+      </> : !lines.length ? noLyrics : null}
+      <div className="n-beats">{Array.from({ length: beatsInBar }).map((_, k) => <i key={k} className={playing && beatPos >= k + 1 ? 'on' : ''} />)}</div>
+      <div className="n-bignow" style={{ alignItems: 'center' }}>
+        <div onClick={() => openShape(nowLabel)}><NowBadge chord={shown(nowLabel)} inst={inst} capo={capo} flats={flats} size={128} /></div>
+        <div className="n-pop"><CountRing tl={tl} size={56} /><span className="n-small n-muted">{st.countdown === 'seconds' ? t('seconds left') : t('beats left')}</span>
+          {tl.nextLabel && <><span className="n-small n-muted" style={{ marginTop: 6 }}>{t('NEXT')}</span><C l={tl.nextLabel} cls="lg next" onClick={() => openShape(tl.nextLabel)} /></>}</div>
       </div>
     </div>
   )
 
   const diagramsView = (
     <div>
-      <div className="n-dtimeline">{changes(segs, 0, dur + 1).map((c, k) => <C key={k} l={c.label} cls={ci === c.i ? 'now' : ''} onClick={() => tapChord(c.i)} />)}</div>
-      <div className="n-nownext">
-        <div className="card"><span className="lbl">{t('NOW')}</span><ChordShape chord={shown(nowLabel)} capo={capo} size={120} instrument={inst} /></div>
-        <div className="card nx"><span className="lbl">{t('NEXT')}</span>{nextLabel ? <ChordShape chord={shown(nextLabel)} capo={capo} size={120} instrument={inst} /> : <span className="n-muted">–</span>}</div>
-      </div>
-      <div className="n-h2">{t('All chords in this song')}</div>
-      <div className="n-allshapes">{unique.map((l) => <div key={l}><ChordShape chord={shown(l)} capo={capo} size={86} instrument={inst} /></div>)}</div>
+      {lines.length > 0 && st.lyricsOn && curLine >= 0 && <div style={{ marginBottom: 8 }}>{lineWithHelp(lines[curLine], curLine)}</div>}
+      <DiagramQueue segs={segs} ci={ci} inst={inst} capo={capo} flats={flats} shown={shown} tl={tl} />
     </div>
   )
 
   const stemsView = (
     <div>
       {a.stems.length ? <>
-        <div className="n-toggle"><span className="n-grow">{t('Play separated parts')}<div className="n-small n-muted">{t('Turn parts up, down, mute or solo')}</div></span><button className={'n-switch' + (useStems ? ' on' : '')} onClick={() => setUseStems(!useStems)} /></div>
+        <div className="n-h2" style={{ marginTop: 0 }}>{t('Quick mixes')}</div>
+        <div className="n-row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {([['original', 'Original'], ['karaoke', 'Karaoke'], ['practice', 'Practice my instrument'], ['vocals', 'Vocals only']] as const).map(([k, n]) => (
+            <button key={k} className={'n-chipbtn' + (mix === k ? ' on' : '')} onClick={() => applyMix(k)}>{t(n)}</button>))}
+        </div>
+        {!useStems && <p className="n-small n-muted">{t('Pick a quick mix, or turn parts up and down below.')} <button className="n-chipbtn" onClick={() => setUseStems(true)}>{t('Show parts')}</button></p>}
         {useStems && player.current?.tracks.map((x) => (
           <div key={x.name} className="n-stem">
             <span className="nm">{t(a.stem_labels?.[x.name] || x.name)}</span>
@@ -335,8 +345,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     </div>
   )
 
-  const levelIdx = LEVELS.findIndex((l) => l.id === level)
-  return (
+    return (
     <div className="n-song">
       <header className="n-songhead">
         <button className="n-iconbtn" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))} aria-label={t('Back')}><I.back /></button>
@@ -352,12 +361,13 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       </div>
 
       {edit ? <div className="n-editbar"><I.edit style={{ width: 18 }} /><span className="n-grow">{t('Editing chords')}</span>
+        <button className={chordsUnlocked ? 'on' : ''} onClick={() => setChordsUnlocked(!chordsUnlocked)} title={t('Unlock to move chords')}>{chordsUnlocked ? '🔓' : '🔒'} {t('Chords')}</button>
         <button onClick={() => setUndo((u) => { if (!u.length) return u; setEdit(u[u.length - 1]); return u.slice(0, -1) })} disabled={!undo.length}><I.undo style={{ width: 16 }} /> {t('Undo')}</button>
         <button onClick={() => { setEdit(null); setUndo([]) }}>{t('Cancel')}</button>
         <button className="primary" onClick={save} disabled={saving || !undo.length}>{saving ? t('Saving…') : t('Done')}</button></div>
         : <div className="n-switches">
           <div className="n-seg">{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => setInst(i)}>{t(INST_NAME[i])}{st.instrument === i && <I.star style={{ width: 11, height: 11, marginInlineStart: 3 }} />}</button>)}</div>
-          <div className="n-seg">{LEVELS.map((l) => <button key={l.id} title={t(l.name)} className={level === l.id ? 'on acc' : ''} onClick={() => setLevel(l.id)}>{l.icon}</button>)}</div>
+          <div className="n-seg">{LEVELS.map((l) => <button key={l.id} title={t(l.name)} aria-label={t(l.name)} className={level === l.id ? 'on acc' : ''} onClick={() => setLevel(l.id)}><Stars n={l.stars} size={9} on={level === l.id ? '#FFB547' : '#8A94AD'} /></button>)}</div>
           {capo > 0 && <span className="n-badge acc">{t('Capo')} {capo}</span>}
         </div>}
       {edit && <p className="n-small n-muted" style={{ margin: '-4px 2px 10px' }}>{t('Tap a chord to change it. In the chord sheet, long-press a word to add a chord.')}</p>}
@@ -366,25 +376,29 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       {showVideo && (a.video || a.youtube_id) && tab === 'chords' && <div style={{ marginBottom: 10 }}><VideoPanel a={a} player={player.current} segs={segs} view={shown} time={time} flats={flats} speed={speed} /></div>}
 
       <nav className="n-song-tabs">
-        {(['chords', 'sheet', 'stems'] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Stems')}</button>)}
+        {(['chords', 'sheet', 'stems'] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Parts')}</button>)}
       </nav>
 
-      {tab === 'chords' && (view === 'bars' ? barsView : view === 'sections' ? sectionsView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}
+      {tab === 'chords' && (view === 'bars' ? barsView : view === 'beatgrid' ? beatgridView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}
       {tab === 'sheet' && <SheetMusic a={a} segs={segs} view={shown} flats={flats} transpose={transpose} />}
       {tab === 'stems' && stemsView}
 
       {/* pinned chord diagrams + player */}
       <div className="n-dock"><div className="inner">
-        {st.diagramStrip && view !== 'diagrams' && unique.length > 0 && <div className="n-strip">
+        {tab === 'chords' && view === 'sheet' && st.diagramStrip && <div className="n-nnpanel">
+          <div className="card now" onClick={() => openShape(nowLabel)}><div><span className="lbl">{t('NOW')} · <bdi style={{ color: chordColor(shown(nowLabel)) }}>{nm(nowLabel)}</bdi></span><div className="n-row" style={{ gap: 6 }}><Dia chord={shown(nowLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 64 : 50} /><CountRing tl={tl} size={26} /></div></div></div>
+          <div className="card nx" onClick={() => tl.nextLabel && openShape(tl.nextLabel)}><div><span className="lbl">{t('NEXT')} · <bdi style={{ color: tl.nextLabel ? chordColor(shown(tl.nextLabel)) : undefined }}>{tl.nextLabel ? nm(tl.nextLabel) : '–'}</bdi></span>{tl.nextLabel && <Dia chord={shown(tl.nextLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 52 : 40} />}</div></div>
+        </div>}
+        {st.diagramStrip && view !== 'diagrams' && !(tab === 'chords' && view === 'sheet') && unique.length > 0 && <div className="n-strip">
           {unique.map((l) => <div key={l} className={'n-stripd' + (l === nowLabel ? ' now' : l === nextLabel ? ' next' : '')} onClick={() => openShape(l)}>
-            <ChordShape chord={shown(l)} capo={capo} size={inst === 'piano' ? 40 : 54} instrument={inst} /></div>)}
+            <span className="n-small" style={{ fontWeight: 800, color: chordColor(shown(l)) }}><bdi>{nm(l)}</bdi></span><Dia chord={shown(l)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 52 : 44} /></div>)}
           <button className="hide" onClick={() => st.set({ diagramStrip: false })}>{t('Hide')} ▾</button>
         </div>}
         <div className="n-player">
           <button className="playbtn" onClick={toggle} disabled={loading > 0 || !a.audio}>{loading > 0 ? `${Math.round(loading * 100)}%` : playing ? <I.pausef /> : <I.playf />}</button>
           <div className="cur"><C l={nowLabel} onClick={() => openShape(nowLabel)} /></div>
           <div className="n-seek"><input type="range" min={0} max={dur || 1} step={0.1} value={time} onChange={(e) => seek(+e.target.value)} />
-            <div className="tm"><span>{fmtTime(time)}</span><span>{loop ? `⟲ ${loop.name}` : ''}</span><span>{fmtTime(dur)}</span></div></div>
+            <div className="tm"><span>{fmtTime(time)}</span><span>{loop ? `⟲ ${loop.name}` : tl.nextLabel ? `→ ${nm(tl.nextLabel)} ${t('in')} ${st.countdown === 'seconds' ? tl.secsLeft.toFixed(1) + 's' : tl.left}` : ''}</span><span>{fmtTime(dur)}</span></div></div>
         </div>
         <div className="n-ctrls">
           <button className={transpose ? 'on' : ''} onClick={() => setSheet('keytempo')}><I.key />{t('Key')}</button>
@@ -396,6 +410,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
             const b0 = Math.max(curBar, 0); const b1 = bars[b0 + 4]
             setLoop({ start: bars[b0]?.start ?? 0, end: b1?.start ?? dur, name: t('4 bars') })
           }}><I.loop />{t('Loop')}</button>
+          <button className={click ? 'on' : ''} onClick={() => setClick(!click)}><I.metronome />{t('Click')}</button>
           <button className={tab === 'stems' ? 'on' : ''} onClick={() => setTab(tab === 'stems' ? 'chords' : 'stems')}><I.mix />{t('Mix')}</button>
           {!st.diagramStrip && view !== 'diagrams' && <button onClick={() => st.set({ diagramStrip: true })}><I.grid />{t('Diagrams')}</button>}
         </div>
@@ -406,6 +421,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
           <div className="cap">{t('View — this song')}</div>
           {VIEWS.map((v) => { const Ic = I[v.icon] as any; return <button key={v.id} className={view === v.id ? 'on' : ''} onClick={() => { st.set({ songViews: { ...st.songViews, [id]: v.id } }); setTab('chords'); setSheet('') }}><Ic />{t(v.name)}</button> })}
           <hr />
+          <button onClick={() => { st.set({ lyricsOn: !st.lyricsOn }); setSheet('') }}><I.sheet />{st.lyricsOn ? t('Lyrics: on') : t('Lyrics: off')}</button>
           <button onClick={() => { setSheet(''); startEdit() }}><I.edit />{t('Edit chords')}</button>
           {(a.video || a.youtube_id) && <button onClick={() => { setShowVideo(!showVideo); setSheet('') }}><I.youtube />{showVideo ? t('Hide video') : t('Show video')}</button>}
           <button onClick={() => { setSheet(''); setPicker(true) }}><I.view />{t('Choose default view…')}</button>
@@ -453,7 +469,8 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         initial={display(editing.at !== undefined ? shown(nowLabel === 'N' ? 'C' : nowLabel) : shown(edit[editing.i]?.label === 'N' ? 'C' : edit[editing.i]?.label || 'C'), flats)}
         candidates={editing.at === undefined ? (edit[editing.i]?.candidates || []).map((c) => ({ label: shown(c.label), p: c.p })) : []}
         count={editing.at === undefined ? edit.filter((s) => s.label === edit[editing.i]?.label).length : 1}
-        flats={flats} onHear={hear} onClose={() => setEditing(null)} onApply={applyChord} />}
+        flats={flats} onHear={hear} onClose={() => setEditing(null)} onApply={applyChord}
+        canMove={chordsUnlocked && editing.at === undefined && editing.i > 0} onMove={(d, fine) => nudge(editing.i, d, fine)} />}
 
       {sheet === 'export' && <ExportSheet a={a} transpose={transpose} capo={capo} level={level} inst={inst} onClose={() => setSheet('')} />}
     </div>
@@ -481,9 +498,10 @@ async function hear(l: string) {
   } catch { /* audio unavailable */ }
 }
 
-function EditChord({ was, where, initial, candidates, count, flats, onHear, onClose, onApply }: {
+function EditChord({ was, where, initial, candidates, count, flats, onHear, onClose, onApply, canMove, onMove }: {
   was: string; where: string; initial: string; candidates: { label: string; p: number }[]; count: number; flats: boolean
   onHear: (l: string) => void; onClose: () => void; onApply: (l: string, all: boolean) => void
+  canMove?: boolean; onMove?: (dir: -1 | 1, fine: boolean) => void
 }) {
   const p0 = safeParse(initial) || parse('C')
   const [root, setRoot] = useState(p0.root ?? 0)
@@ -501,8 +519,13 @@ function EditChord({ was, where, initial, candidates, count, flats, onHear, onCl
     {candidates.length > 1 && <><div className="n-h2" style={{ marginTop: 6 }}>{t('AI suggests')}</div>
       <div className="n-cands">{candidates.slice(0, 5).map((c) => <button key={c.label} onClick={() => { const p = safeParse(c.label); if (p && p.root !== null) { setRoot(p.root); setType((/^[A-G][#b]?(.*?)(\/.*)?$/.exec(c.label) || [])[1] || ''); setBass(p.bass !== null && p.bass !== p.root ? p.bass : null) } }}>
         <b>{display(c.label, flats)}</b><small>{Math.round(c.p * 100)}%</small></button>)}</div></>}
+    <div className="n-row" style={{ gap: 6, margin: '8px 0 0' }}>
+      <span className="n-small n-muted n-grow">{canMove ? t('Move this chord') : t('Unlock 🔒 Chords to move it')}</span>
+      <button disabled={!canMove} onClick={() => onMove?.(-1, false)} onContextMenu={(e) => { e.preventDefault(); onMove?.(-1, true) }} aria-label={t('One beat earlier')}>◀ {t('beat')}</button>
+      <button disabled={!canMove} onClick={() => onMove?.(1, false)} onContextMenu={(e) => { e.preventDefault(); onMove?.(1, true) }} aria-label={t('One beat later')}>{t('beat')} ▶</button>
+    </div>
     <div className="n-h2">{slash ? t('Bass note') : t('Root')}</div>
-    <div className="n-keys">{names.map((n, i) => <button key={n} className={(slash ? bass === i : root === i) ? 'on' : ''} onClick={() => (slash ? setBass(bass === i ? null : i) : setRoot(i))}>{n}</button>)}</div>
+    <div className="n-keys">{names.map((n, i) => <button key={n} className={(slash ? bass === i : root === i) ? 'on' : ''} onClick={() => (slash ? setBass(bass === i ? null : i) : setRoot(i))} style={{ flexDirection: 'column', gap: 0, lineHeight: 1.1 }}>{n}<small style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 500 }}>{SOLFEGE[i]}</small></button>)}</div>
     <div className="n-h2">{t('Type')}</div>
     <div className="n-types">{TYPES.map((x) => <button key={x || 'maj'} className={type === x ? 'on' : ''} onClick={() => setType(x)}>{x || 'maj'}</button>)}
       <button className={slash ? 'on' : ''} onClick={() => setSlash(!slash)}>/ {t('bass')}</button></div>
@@ -520,8 +543,8 @@ function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: bool
   const [remember, setRemember] = useState(true)
   const chip = (c: string, now = false) => <i className={ccClass(c)} style={{ ...ccStyle(c), background: 'hsl(var(--h) var(--s) 45% / .22)', color: 'hsl(var(--h) var(--s) 74%)', outline: now ? '1.5px solid #FFB547' : undefined }}>{c}</i>
   const mini: Record<SongView, React.ReactNode> = {
-    bars: <div className="n-mini-bars">{chip('Bm')}{chip('G')}{chip('D', true)}{chip('A')}{chip('Bm')}{chip('G')}{chip('D')}{chip('A')}</div>,
-    sections: <><div style={{ fontWeight: 700 }}>VERSE <span style={{ color: '#FFB547' }}>×2</span></div><div className="n-mini-bars">{chip('Bm')}{chip('G')}{chip('D')}{chip('A')}</div><div style={{ fontWeight: 700 }}>CHORUS</div><div className="n-mini-bars">{chip('G')}{chip('D')}{chip('A')}{chip('Bm')}</div></>,
+    bars: <div className="n-mini-bars" style={{ gridTemplateColumns: '1fr 1fr' }}>{chip('Bm')}{chip('G')}{chip('D', true)}{chip('A')}</div>,
+    beatgrid: <div style={{ display: 'flex', direction: 'rtl', border: '1.5px solid #8A94AD', borderRadius: 4 }}>{[['D', '', '', ''], ['G', '', 'A7', '']].map((m, k) => <div key={k} style={{ display: 'flex', flex: 1, borderInlineEnd: k ? 'none' : '1.5px solid #8A94AD' }}>{m.map((c, j) => <span key={j} style={{ flex: 1, height: 18, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 9, background: k === 0 && j === 1 ? '#FFB547' : undefined, borderInlineEnd: j < 3 ? '1px solid #2E3854' : 'none', color: '#7DD3FC' }}>{c}</span>)}</div>)}</div>,
     diagrams: <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}><div style={{ textAlign: 'center' }}><div style={{ color: '#FFB547', fontWeight: 700 }}>NOW</div>{chip('D', true)}</div><div style={{ textAlign: 'center', opacity: .6 }}><div style={{ fontWeight: 700 }}>NEXT</div>{chip('A')}</div></div>,
     sheet: <div style={{ lineHeight: 1.1 }}><div><b style={{ color: '#7DD3FC' }}>D</b>{' '.repeat(9)}<b style={{ color: '#FDBA74' }}>A</b></div><div>Here I am to worship</div><div style={{ marginTop: 4 }}><b style={{ color: '#E9A8F2' }}>Em7</b>{' '.repeat(7)}<b style={{ color: '#7DD3FC' }}>D/F#</b></div><div>Here I am to bow down</div></div>,
     focus: <div style={{ textAlign: 'center' }}><div style={{ opacity: .45 }}>Here I am to worship</div><div style={{ fontSize: 14, fontWeight: 700, margin: '3px 0' }}><b style={{ color: '#7DD3FC' }}>D</b> Here I am to bow</div><div style={{ display: 'flex', gap: 3, justifyContent: 'center' }}>{[1, 2, 3, 4].map((k) => <span key={k} style={{ width: 6, height: 6, borderRadius: 3, background: k === 2 ? '#FFB547' : '#26304A' }} />)}</div></div>,
@@ -531,7 +554,7 @@ function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: bool
   return <div className="n-onb" style={{ maxWidth: 620 }}>
     <h1 style={{ marginTop: 4 }}>{t('How do you want to see this song?')}</h1>
     <p className="sub">{t('You can switch any time from the View button.')}{!hasLyrics && ' ' + t('Lyrics for this song are not ready yet.')}</p>
-    {group('Chords only', ['bars', 'sections'])}
+    {group('Chords only', ['bars', 'beatgrid'])}
     {group('Chords on lyrics', ['sheet', 'focus'])}
     {group('Chord diagrams', ['diagrams'])}
     <label className="n-toggle"><span className="n-grow">{t('Remember for every song')}</span><button className={'n-switch' + (remember ? ' on' : '')} onClick={() => setRemember(!remember)} /></label>

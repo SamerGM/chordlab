@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
-import { Level, LEVELS, useSettings } from '../store'
+import { ArLyrics, EnLyrics, Level, LEVELS, useSettings } from '../store'
 import { I, Inst, INST_NAME, InstIcon } from '../ui/icons'
+import { Stars } from '../ui/bits'
+import { BassRoot, GuitarBox, OPEN_SHAPES, PianoKeys } from '../ui/diagrams'
 import { ccClass, ccStyle } from '../chordColor'
+
+const VERSION = '2.0'
 
 export function Splash({ onDone }: { onDone: () => void }) {
   useEffect(() => { const h = setTimeout(onDone, 2000); return () => clearTimeout(h) }, [onDone])
   return (
     <div className="n-splash" onClick={onDone}>
+      <div className="glow" />
       <div className="logo"><I.logo /></div>
-      <h1>ChordLab</h1>
+      <h1>Chord <span style={{ color: 'var(--accent)' }}>Lab</span></h1>
       <p>{t('Chords for any song')}</p>
+      <div className="n-dots"><i /><i /><i /></div>
+      <small className="ver">{t('Version')} {VERSION}</small>
     </div>
   )
 }
@@ -19,90 +26,153 @@ export function Chip({ c, cls = '' }: { c: string; cls?: string }) {
   return <span className={ccClass(c, 'n-chord ' + cls)} style={ccStyle(c)}><bdi>{c}</bdi></span>
 }
 
-function Steps({ n, of }: { n: number; of: number }) {
-  return <div className="steps">{Array.from({ length: of }).map((_, i) => <i key={i} className={i <= n ? 'on' : ''} />)}</div>
+function Head({ n, of, onBack }: { n: number; of: number; onBack?: () => void }) {
+  return (
+    <>
+      <div className="n-row" style={{ gap: 10 }}>
+        {onBack ? <button className="n-iconbtn" onClick={onBack} aria-label={t('Back')}><I.back /></button> : <span style={{ width: 42 }} />}
+        <div className="steps" style={{ flex: 1, marginTop: 0 }}>{Array.from({ length: of }).map((_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</div>
+      </div>
+      <div className="n-small n-muted" style={{ marginTop: 12 }}>{t('Step {n} of {of}', { n, of })}</div>
+    </>
+  )
 }
 
-/** First launch: singer or musician → favourite instrument → chord complexity → confirm. Asked only once. */
+type Step = 'role' | 'inst' | 'level' | 'lyrics' | 'confirm'
+
+/** First launch: singer or musician → instrument → chord level → lyrics language → confirm. Asked once. */
 export function Onboarding() {
   const s = useSettings()
-  const [step, setStep] = useState<'role' | 'inst' | 'level' | 'confirm'>('role')
+  const [step, setStep] = useState<Step>('role')
   const [role, setRole] = useState<'singer' | 'musician'>('musician')
   const [inst, setInst] = useState<Inst>(['guitar', 'piano', 'bass'].includes(s.instrument) ? (s.instrument as Inst) : 'guitar')
   const [level, setLevel] = useState<Level>('beginner')
-  const finish = (p: Partial<Parameters<typeof s.set>[0]>) => s.set({ onboarded: true, ...p })
+  const [ar, setAr] = useState<ArLyrics>(s.arLyrics || 'ar+franco')
+  const [en, setEn] = useState<EnLyrics>(s.enLyrics || 'en')
+  const flow: Step[] = role === 'singer' ? ['role', 'lyrics', 'confirm'] : ['role', 'inst', 'level', 'lyrics', 'confirm']
+  const idx = flow.indexOf(step)
+  const of = flow.length - 1
+  const next = () => setStep(flow[idx + 1])
+  const back = () => setStep(flow[Math.max(0, idx - 1)])
+  // Android back button / browser back steps back through setup instead of leaving it
+  useEffect(() => {
+    if (idx <= 0) return
+    history.pushState({ onb: step }, '')
+    const h = () => back()
+    addEventListener('popstate', h)
+    return () => removeEventListener('popstate', h)
+  }, [step])
 
   if (step === 'role') return (
     <div className="n-onb">
-      <Steps n={0} of={3} />
+      <Head n={1} of={of} />
       <h1>{t('Are you a singer or a musician?')}</h1>
-      <p className="sub">{t('We will set up the app around you. You can change this later in Settings.')}</p>
+      <p className="sub">{t("We'll set up Chord Lab around you. You can change this later in Settings.")}</p>
       <button className={'n-choice' + (role === 'singer' ? ' on' : '')} onClick={() => setRole('singer')}>
-        <span className="ic"><I.sing style={{ width: 30, height: 30, color: '#E9A8F2' }} /></span>
-        <span className="n-grow"><b>{t('Singer')}</b><span>{t('Lyrics with chords, key and transpose for my voice')}</span></span><i className="tick" />
+        <span className="ic"><I.mic style={{ width: 32, height: 32, color: '#E9A8F2' }} /></span>
+        <span className="n-grow"><b>{t('Singer')}</b><span>{t('Lyrics with chords on the words, and change the key to fit my voice')}</span></span><i className="tick" />
       </button>
       <button className={'n-choice' + (role === 'musician' ? ' on' : '')} onClick={() => setRole('musician')}>
-        <span className="ic"><InstIcon inst="guitar" size={46} /></span>
-        <span className="n-grow"><b>{t('Musician')}</b><span>{t('Chord diagrams for my instrument, play along')}</span></span><i className="tick" />
+        <span className="ic" style={{ background: 'var(--accent)' }}><I.logo style={{ width: 34, height: 36 }} /></span>
+        <span className="n-grow"><b>{t('Musician')}</b><span>{t('Chord diagrams for my instrument, play along with any song')}</span></span><i className="tick" />
       </button>
-      <div className="foot">
-        <button className="primary n-btn block" onClick={() => role === 'singer'
-          ? finish({ role: 'singer', songView: s.songView || 'sheet' })
-          : setStep('inst')}>{t('Continue')}</button>
-      </div>
+      <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button></div>
     </div>
   )
 
   if (step === 'inst') return (
     <div className="n-onb">
-      <Steps n={1} of={3} />
+      <Head n={2} of={of} onBack={back} />
       <h1>{t('What do you play?')}</h1>
-      <p className="sub">{t('This becomes your favourite: chord diagrams show for it everywhere.')}</p>
+      <p className="sub">{t('This becomes your favourite ★. Chord diagrams show for it everywhere.')}</p>
       {(['guitar', 'piano', 'bass'] as Inst[]).map((i) => (
         <button key={i} className={'n-choice' + (inst === i ? ' on' : '')} onClick={() => setInst(i)}>
-          <span className="ic"><InstIcon inst={i} size={46} /></span>
-          <span className="n-grow"><b>{t(INST_NAME[i])}</b><span>{t(i === 'guitar' ? 'Chord boxes, capo, strumming' : i === 'piano' ? 'Keyboard chord shapes, both hands' : 'Bass notes and root lines')}</span></span><i className="tick" />
+          <span className="ic" style={{ height: 70 }}><InstIcon inst={i} size={i === 'piano' ? 50 : 60} /></span>
+          <span className="n-grow"><b>{t(INST_NAME[i])}</b><span>{t(i === 'guitar' ? 'Chord boxes, capo and strumming' : i === 'piano' ? "The chord's keys, with fingers and inversions" : 'Root notes and bass lines for every chord')}</span></span><i className="tick" />
         </button>
       ))}
-      <div className="foot">
-        <button className="primary n-btn block" onClick={() => setStep('level')}>{t('Continue')}</button>
-        <button className="n-btn ghost" onClick={() => setStep('role')}>{t('Back')}</button>
-      </div>
+      <p className="n-small n-muted" style={{ textAlign: 'center' }}>{t('Drums? Beats, pads and the metronome are in Play and Tools.')}</p>
+      <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button><button className="n-btn ghost" onClick={back}>{t('Back')}</button></div>
     </div>
   )
 
   if (step === 'level') return (
     <div className="n-onb">
-      <Steps n={2} of={3} />
-      <h1>{t('How should chords look?')}</h1>
-      <p className="sub">{t('Same song, different detail. Switch any time on the song screen.')}</p>
+      <Head n={3} of={of} onBack={back} />
+      <h1>{t('Choose your chord level')}</h1>
+      <p className="sub">{t('Pick what you can play. You can change it on any song.')}</p>
       {LEVELS.map((l) => (
-        <button key={l.id} className={'n-choice' + (level === l.id ? ' on' : '')} onClick={() => setLevel(l.id)}>
-          <span className="ic"><span className="n-lvlicon">{l.icon}</span></span>
-          <span className="n-grow"><b>{t(l.name)}{l.id === 'beginner' && <span className="n-badge acc" style={{ marginInlineStart: 8 }}>{t('Recommended')}</span>}</b>
-            <span className="n-chordrow">{l.demo.map((c, k) => <Chip key={k} c={c} cls="sm" />)}</span></span><i className="tick" />
+        <button key={l.id} className={'n-choice' + (level === l.id ? ' on' : '')} onClick={() => setLevel(l.id)} style={{ alignItems: 'flex-start' }}>
+          <span className="n-grow">
+            <b>{t(l.name)}{l.id === 'beginner' && <span className="n-badge acc" style={{ marginInlineStart: 8 }}>{t('Best to start')}</span>}</b>
+            <Stars n={l.stars} size={15} />
+            <span style={{ display: 'block', margin: '4px 0 8px' }}>{t(l.desc)}</span>
+            <span className="n-chordrow">{l.demo.map((c, k) => <span key={k} className={'n-chord sm'} style={level === l.id ? { background: '#2A2312', color: 'var(--accent)' } : undefined}><bdi>{c}</bdi></span>)}</span>
+          </span><i className="tick" />
         </button>
       ))}
-      <div className="foot">
-        <button className="primary n-btn block" onClick={() => setStep('confirm')}>{t('Continue')}</button>
-        <button className="n-btn ghost" onClick={() => setStep('inst')}>{t('Back')}</button>
-      </div>
+      <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button><button className="n-btn ghost" onClick={back}>{t('Back')}</button></div>
     </div>
   )
 
+  if (step === 'lyrics') {
+    const opt = <T extends string>(cur: T, set: (v: T) => void, v: T, name: string, top: string, sub?: string, rtlTop = false) => (
+      <button className={'n-lopt' + (cur === v ? ' on' : '')} onClick={() => set(v)}>
+        <b>{name}</b>
+        <span className="mini"><span dir={rtlTop ? 'rtl' : 'ltr'} className={rtlTop ? 'ar' : ''}>{top}</span>{sub && <small dir={/[؀-ۿ]/.test(sub) ? 'rtl' : 'ltr'}>{sub}</small>}</span>
+      </button>
+    )
+    return (
+      <div className="n-onb">
+        <Head n={of} of={of} onBack={back} />
+        <h1>{t('How should lyrics show?')}</h1>
+        <p className="sub">{t('Pick for Arabic and English songs. Change it any time.')}</p>
+        <div className="n-lh"><span className="n-badge acc">عربي</span>{t('Arabic songs')}</div>
+        <div className="n-lrow">
+          {opt(ar, setAr, 'ar', t('Arabic'), 'بكلِّ قلبي', undefined, true)}
+          {opt(ar, setAr, 'ar+franco', '+ Franco', 'بكلِّ قلبي', 'bi kol qalbi', true)}
+          {opt(ar, setAr, 'ar+en', '+ ' + t('English'), 'بكلِّ قلبي', 'with all my heart', true)}
+        </div>
+        <div className="n-lh"><span className="n-badge" style={{ background: '#13283A', color: 'var(--blue)' }}>EN</span>{t('English songs')}</div>
+        <div className="n-lrow">
+          {opt(en, setEn, 'en', t('English'), 'Here I am')}
+          {opt(en, setEn, 'en+arletters', '+ عربي ' + t('letters'), 'Here I am', 'هير آي آم')}
+          {opt(en, setEn, 'en+ar', '+ ' + t('Arabic'), 'Here I am', 'ها أنا')}
+        </div>
+        <div className="card n-small n-muted" style={{ display: 'flex', gap: 8, marginTop: 14 }}><I.sheet style={{ width: 18, color: 'var(--accent)', flex: 'none' }} />{t('Other languages show as sung, with an optional translation.')}</div>
+        <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button><button className="n-btn ghost" onClick={back}>{t('Back')}</button></div>
+      </div>
+    )
+  }
+
   const lv = LEVELS.find((l) => l.id === level)!
+  const arName = { ar: t('Arabic'), 'ar+franco': t('Arabic') + ' + Franco', 'ar+en': t('Arabic') + ' + ' + t('English') }[ar]
+  const enName = { en: t('English only'), 'en+arletters': t('English') + ' + ' + t('Arabic letters'), 'en+ar': t('English') + ' + ' + t('Arabic') }[en]
+  const finish = () => s.set({ onboarded: true, role, arLyrics: ar, enLyrics: en, ...(role === 'musician' ? { instrument: inst, tuning: 'standard', level } : { level: 'beginner', songView: s.songView || 'sheet' }) })
   return (
     <div className="n-onb">
+      <div className="n-row"><button className="n-iconbtn" onClick={back} aria-label={t('Back')}><I.back /></button></div>
       <div className="n-confirm">
-        <div className="big"><InstIcon inst={inst} size={88} /></div>
-        <h1>{t(INST_NAME[inst])} · {t(lv.name)} {t('chords?')}</h1>
-        <p className="sub">{t('Songs will open with {inst} diagrams and {level} chords.', { inst: t(INST_NAME[inst]), level: t(lv.name) })}</p>
-        <div className="n-chordrow" style={{ justifyContent: 'center' }}>{lv.demo.map((c, k) => <Chip key={k} c={c} />)}</div>
+        {role === 'musician' ? <>
+          <div className="big" style={{ position: 'relative' }}><InstIcon inst={inst} size={inst === 'piano' ? 84 : 100} /><span className="star"><I.star style={{ width: 18, height: 18, color: '#1A1206' }} /></span></div>
+          <h1>{t('{inst} with {level} chords?', { inst: t(INST_NAME[inst]), level: t(lv.name) })}</h1>
+          <Stars n={lv.stars} size={18} />
+          <p className="sub" style={{ marginTop: 8 }}>{t('Every song will open with {inst} diagrams and {level} chords. You can switch on any song.', { inst: t(INST_NAME[inst]).toLowerCase(), level: t(lv.name).toLowerCase() })}</p>
+          <div className="n-row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {['G', 'D', 'Em', 'C'].map((c) => (
+              <div key={c} className="card" style={{ padding: '6px 6px 4px', textAlign: 'center' }}>
+                <b style={{ color: 'var(--accent)' }}>{c}</b>
+                {inst === 'guitar' ? <GuitarBox frets={OPEN_SHAPES[c]} width={54} /> : inst === 'piano' ? <div style={{ marginTop: 4 }}><PianoKeys chord={c} width={66} /></div> : <BassRoot chord={c} width={66} />}
+              </div>))}
+          </div>
+        </> : <>
+          <div className="big"><I.mic style={{ width: 70, height: 70, color: '#E9A8F2' }} /></div>
+          <h1>{t('Ready to sing?')}</h1>
+          <p className="sub">{t('Songs open with chords on the lyrics, and you can change the key to fit your voice.')}</p>
+        </>}
+        <p className="n-small" style={{ marginTop: 14 }}><span className="n-muted">{t('Lyrics')}:</span> {arName} · {enName}</p>
       </div>
-      <div className="foot">
-        <button className="primary n-btn block" onClick={() => finish({ role: 'musician', instrument: inst, tuning: 'standard', level })}>{t("Yes, let's go")}</button>
-        <button className="n-btn ghost" onClick={() => setStep('inst')}>{t('Change')}</button>
-      </div>
+      <div className="foot"><button className="primary n-btn block" onClick={finish}>{t("Yes, let's start")}</button><button className="n-btn ghost" onClick={back}>{t('Back')}</button></div>
     </div>
   )
 }
