@@ -703,3 +703,28 @@ button.n-mbpm { justify-content: center; }
 .ly-srcchips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #FFB547; border-top-color: transparent; animation: lyspin .8s linear infinite; }
 .ly-srcchips .done { color: var(--text); }
 .ly-srcchips .done i { animation: none; background: #FFB547; border-color: #FFB547; }
+/* ================= Chord shapes ================= */
+.shp { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.shp.cyc { cursor: pointer; }
+.shp small { font-size: 10px; color: #FFB547; font-weight: 700; line-height: 1; }
+.shp-chart { display: flex; flex-direction: column; gap: 10px; }
+.shp-row { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
+.shp-name { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.shp-name b { font-size: 22px; color: #FFB547; }
+.shp-name span { font-size: 12px; color: var(--muted); }
+.shp-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.shp-item { flex: none; flex-direction: column; gap: 4px; padding: 8px 6px 6px; border-radius: 12px; background: #0F1526; border: 1.5px solid transparent; align-items: center; }
+.shp-item span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.shp-item.on { border-color: #FFB547; background: rgba(255, 181, 71, .08); }
+.shp-item.on span { color: #FFB547; font-weight: 700; }
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.kc-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.kc-card .deg { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.kc-card b { font-size: 18px; }
+.kc-card.used { border-color: #FFB547; }
+.kc-card.used b { color: #FFB547; }
+.kc-card.out { border-style: dashed; }
+.bfret.chosen { outline: 2px solid #FFB547; outline-offset: -2px; }
+.ex-cheatrow { display: flex; align-items: center; gap: 14px; padding: 6px 0; border-bottom: 1px solid #eee; }
+.ex-cheatrow > b { width: 70px; font-size: 20px; flex: none; }
+.ex-vn { font-size: 10px; color: #666; }

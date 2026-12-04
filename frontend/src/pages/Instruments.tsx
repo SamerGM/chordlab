@@ -5,6 +5,7 @@ import { getAnalysis, listSongs, SongRow } from '../api'
 import { display, noteName, parse, pitchClasses, SHARPS, FLATS } from '../chords'
 import { t } from '../i18n'
 import { DRUM_CH, getSynth, GM, pluck, voicing } from '../audio/synth'
+import { ShapesChart, useShapePick, useVariants } from '../components/Shapes'
 import { useSettings } from '../store'
 import { isFlatKey } from './Sing'
 import { I, InstIcon } from '../ui/icons'
@@ -79,7 +80,7 @@ export function InstrumentsPage() {
       {!synth ? (
         <div className="card center tap-start">
           <button className="primary big" onClick={start}>▶ {t('Tap to start the instruments')}</button>
-          <p className="muted small">{t('Loads the sound bank (1.3 MB) once. Use headphones for the lowest latency.')}</p>
+          <p className="muted small">{t('Loads the instrument sounds once (a few seconds). Use headphones for the lowest latency.')}</p>
           {err && <p className="err">{err}</p>}
         </div>
       ) : (
@@ -109,7 +110,7 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
   const [oct, setOct] = useState(4)
   const [prog, setProg] = useState(GM.piano)
   const [down, setDown] = useState<Set<number>>(new Set())
-  const [chord, setChord] = useState('')
+  const [chord, setChord] = useState(chords[0] || '')
   const pointers = useRef(new Map<number, number>())
   const lo = 12 * (oct + 1) // C of the selected octave
   const span = window.innerWidth < 700 ? 12 : 17
@@ -130,16 +131,25 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
   const pd = (e: React.PointerEvent) => { e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); const m = noteAt(e); if (m === null) return; pointers.current.set(e.pointerId, m); on(m) }
   const pm = (e: React.PointerEvent) => { if (!pointers.current.has(e.pointerId)) return; const m = noteAt(e), prev = pointers.current.get(e.pointerId)!; if (m === null || m === prev) return; off(prev); on(m); pointers.current.set(e.pointerId, m) }
   const pu = (e: React.PointerEvent) => { const m = pointers.current.get(e.pointerId); if (m !== undefined) off(m); pointers.current.delete(e.pointerId) }
-  const playChord = (c: string) => {
+  const pianoVs = useVariants(chord, 'piano')
+  const [pPick] = useShapePick(chord, 'piano')
+  const voiceNotes = (c: string, v?: number[]) => {
+    const ch = parse(c)
+    if (ch.root === null) return [] as number[]
+    if (v && v.length) { const sh = 12 * (oct - 3); return v.map((n) => n + sh) } // chosen inversion, moved to the selected octave
+    const base = 12 * (oct + 1) + ch.root
+    return pitchClasses(ch).map((pc) => base + ((pc - ch.root! + 12) % 12))
+  }
+  const playChord = (c: string, v?: number[]) => {
     setChord(c)
     const ch = parse(c)
     if (ch.root === null) return
-    const base = 12 * (oct + 1) + ch.root
-    const notes = pitchClasses(ch).map((pc) => base + ((pc - ch.root! + 12) % 12))
+    const notes = voiceNotes(c, v ?? (c === chord ? (pianoVs[Math.min(pPick, pianoVs.length - 1)] as any)?.notes : undefined))
     const bass = (ch.bass ?? ch.root) + 12 * oct
     ;[bass, ...notes].forEach((n, k) => setTimeout(() => pluck(synth, 0, n, k ? 84 : 92, 2600), k * 8))
-    setDown(new Set(notes.map((n) => lo + ((n - lo) % 12 + 12) % 12)))
+    setDown(new Set(notes))
   }
+  useEffect(() => { if (chord && pianoVs.length) { const v = pianoVs[Math.min(pPick, pianoVs.length - 1)]; setDown(new Set(voiceNotes(chord, (v as any).notes))) } }, [pPick, chord, pianoVs.length])
   return (
     <div className="card">
       <div className="row wrap">
@@ -150,7 +160,7 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
         <span className="muted small">{t('Computer keys: A W S E D F T G Y H U J K')}</span>
       </div>
       <ChordStrip chords={chords} active={chord} onPick={playChord} flats={flats} />
-      {chord && <div style={{ textAlign: 'center', margin: '8px 0' }}><b style={{ fontSize: 26, color: 'var(--accent)' }}>{display(chord, flats)}</b><div className="n-small n-muted">{pitchClasses(parse(chord)).map((p) => noteName(p + 60, flats).replace(/\d/, '')).join(' · ')}</div></div>}
+      {chord && <div style={{ margin: '8px 0' }}><ShapesChart chords={[chord]} inst="piano" flats={flats} /><button className="n-btn" style={{ marginTop: 6 }} onClick={() => playChord(chord)}>▶ {t('Play this voicing')}</button></div>}
       <div className="touch-piano" onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}>
         {whites.map((m, i) => <div key={m} data-midi={m} className={'tw' + (down.has(m) ? ' down' : '')} style={{ left: `${i * ww}%`, width: `${ww}%` }}>{(down.has(m) || m % 12 === 0) && <span>{noteName(m, flats).replace(down.has(m) ? /\d/ : /$^/, '')}</span>}</div>)}
         {keys.filter((m) => [1, 3, 6, 8, 10].includes(m % 12)).map((m) => {
@@ -173,12 +183,16 @@ function Guitar({ synth, chords, electric, flats }: { synth: WorkletSynthesizer;
   const ch = 1
   useEffect(() => { synth.programChange(ch, tone) }, [tone])
   useEffect(() => { if (!chords.includes(chord)) setChord(chords[0]) }, [chords])
+  const gVs = useVariants(chord, 'guitar')
+  const [gPick] = useShapePick(chord, 'guitar')
   const frets = useMemo(() => {
     const c = parse(chord)
     if (c.root === null) return GUITAR.map(() => null)
     if (power) { const r = GUITAR.findIndex((o) => [0, 1, 2, 3, 4, 5, 6, 7].some((f) => (o + f) % 12 === c.root) ); const f0 = [...Array(12).keys()].find((f) => (GUITAR[r] + f) % 12 === c.root)!; return GUITAR.map((_, i) => (i === r ? f0 : i === r + 1 || i === r + 2 ? f0 + 2 : null)) }
+    const v = gVs[Math.min(gPick, gVs.length - 1)]
+    if (v && v.kind === 'guitar') return v.frets
     return voicing(pitchClasses(c), c.bass ?? c.root, GUITAR)
-  }, [chord, power])
+  }, [chord, power, gVs, gPick])
   const pitch = (i: number) => (frets[i] === null ? null : GUITAR[i] + (frets[i] as number))
   const ring = mute ? 160 : electric ? 2200 : 2600
   const playString = (i: number, vel = 96) => { const p = pitch(i); if (p === null) return; pluck(synth, ch, p, vel, ring); setHit(i); setTimeout(() => setHit(null), 120) }
@@ -202,6 +216,7 @@ function Guitar({ synth, chords, electric, flats }: { synth: WorkletSynthesizer;
         <span className="muted small">{t('Pick a chord, then swipe across the strings or tap one string')}</span>
       </div>
       <ChordStrip chords={chords} active={chord} onPick={(c) => setChord(c)} flats={flats} />
+      {!power && <div style={{ margin: '8px 0' }}><ShapesChart chords={[chord]} inst="guitar" flats={flats} /></div>}
       <div className="strum-area">
         <div className="strings" onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}>
           {[5, 4, 3, 2, 1, 0].map((i) => (
@@ -229,6 +244,9 @@ function Bass({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: str
   const ch = 2, FRETS = 13
   useEffect(() => { synth.programChange(ch, tone) }, [tone])
   const c = parse(chord)
+  const bVs = useVariants(chord, 'bass')
+  const [bPick] = useShapePick(chord, 'bass')
+  const bSel = bVs[Math.min(bPick, bVs.length - 1)]
   const tones = c.root === null ? [] : pitchClasses(c)
   const play = (s: number, f: number) => { pluck(synth, ch, BASS[s] + f, 105, 1400); setHit(`${s}:${f}`); setTimeout(() => setHit(''), 150) }
   return (
@@ -237,14 +255,16 @@ function Bass({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: str
         <select value={tone} onChange={(e) => setTone(+e.target.value)}><option value={GM.bassFinger}>{t('Finger bass')}</option><option value={GM.bassPick}>{t('Pick bass')}</option><option value={36}>{t('Slap bass')}</option><option value={38}>{t('Synth bass')}</option></select>
         <span className="muted small">{t('Highlighted = notes of the chosen chord (root in orange)')}</span>
       </div>
-      <ChordStrip chords={chords} active={chord} onPick={(x) => { setChord(x); const p = parse(x); if (p.root !== null) { const f = (p.root - 4 + 12) % 12; play(0, f) } }} flats={flats} />
+      <ChordStrip chords={chords} active={chord} onPick={(x) => { setChord(x); const p = parse(x); if (p.root !== null) { const v = bVs[Math.min(bPick, bVs.length - 1)]; if (v && v.kind === 'bass' && x === chord) play(v.string, v.fret); else play(0, (p.root - 4 + 12) % 12) } }} flats={flats} />
+      <div style={{ margin: '8px 0' }}><ShapesChart chords={[chord]} inst="bass" flats={flats} /></div>
       <div className="bass-board">
         {[3, 2, 1, 0].map((s) => (
           <div key={s} className="brow">
             {Array.from({ length: FRETS }, (_, f) => {
               const pc = (BASS[s] + f) % 12
               const cls = c.root === pc ? ' root' : tones.includes(pc) ? ' tone' : ''
-              return <button key={f} className={'bfret' + cls + (hit === `${s}:${f}` ? ' hit' : '') + (f === 0 ? ' open' : '')} onPointerDown={(e) => { e.preventDefault(); play(s, f) }}>{noteName(BASS[s] + f, flats).replace(/\d/, '')}</button>
+              const chosen = bSel && bSel.kind === 'bass' && bSel.string === s && bSel.fret === f
+              return <button key={f} className={'bfret' + cls + (chosen ? ' chosen' : '') + (hit === `${s}:${f}` ? ' hit' : '') + (f === 0 ? ' open' : '')} onPointerDown={(e) => { e.preventDefault(); play(s, f) }}>{noteName(BASS[s] + f, flats).replace(/\d/, '')}</button>
             })}
           </div>
         ))}

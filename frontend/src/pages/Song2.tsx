@@ -17,6 +17,7 @@ import { BarsView, BeatGrid, CountRing, Dia, DiagramQueue, NowBadge, chordColor,
 import { franco, isArabic, Stars } from '../ui/bits'
 import { buildLines, changes, Line } from '../songModel'
 import { CheckSong, LyricsFull } from './LyricsCheck'
+import { ShapesChart, ShapeInst, ShapeView } from '../components/Shapes'
 
 const VIEWS: { id: SongView; name: string; desc: string; icon: keyof typeof I; lyrics: boolean }[] = [
   { id: 'bars', name: 'Bars', desc: '2 big bars per row, the bar playing now is framed', icon: 'bars', lyrics: false },
@@ -57,6 +58,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [showVideo, setShowVideo] = useState(true)
   const [picker, setPicker] = useState(false)
   const [lyOv, setLyOv] = useState<'' | 'check' | 'full'>('')
+  const [sheetKind, setSheetKind] = useState<'shapes' | 'keychart' | 'notes'>('shapes')
   const [gradual, setGradual] = useState<{ on: boolean; target: number; step: number }>({ on: false, target: 1, step: 0.05 })
   const prevT = useRef(0)
   const [skipCheck, setSkipCheck] = useState(() => localStorage.getItem('chordlab.skipCheck.' + id) === '1')
@@ -371,7 +373,22 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
       </nav>
 
       {tab === 'chords' && (view === 'bars' ? barsView : view === 'beatgrid' ? beatgridView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}
-      {tab === 'sheet' && <SheetMusic a={a} segs={segs} view={shown} flats={flats} transpose={transpose} />}
+      {tab === 'sheet' && <>
+        <div className="n-seg" style={{ marginBottom: 10 }}>
+          <button className={sheetKind === 'shapes' ? 'on acc' : ''} onClick={() => setSheetKind('shapes')}>{t('Chord shapes')}</button>
+          <button className={sheetKind === 'keychart' ? 'on acc' : ''} onClick={() => setSheetKind('keychart')}>{t('Key chart')}</button>
+          <button className={sheetKind === 'notes' ? 'on acc' : ''} onClick={() => setSheetKind('notes')}>{t('Notes & tab')}</button>
+        </div>
+        {sheetKind === 'shapes' && <>
+          <div className="n-row" style={{ gap: 8, marginBottom: 8, alignItems: 'center' }}>
+            <div className="n-seg n-grow">{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => setInst(i)}>{t(INST_NAME[i])}</button>)}</div>
+          </div>
+          <p className="n-small n-muted" style={{ margin: '0 2px 10px' }}>{inst === 'piano' ? t('Every chord with root position and its inversions. Tap one to use it everywhere in the app.') : inst === 'bass' ? t('Where the root is on each string. Tap one to use it everywhere.') : t('Every way to play each chord — open, barre and up the neck — with finger numbers. Tap one to use it everywhere in the app.')}{capo ? ` ${t('Shapes are for capo')} ${capo}.` : ''}</p>
+          <ShapesChart chords={unique.map(shown)} inst={(inst === 'piano' || inst === 'bass' ? inst : 'guitar') as ShapeInst} flats={flats} />
+        </>}
+        {sheetKind === 'keychart' && <KeyChart keyRoot={(((keyRoot + transpose - capo) % 12) + 12) % 12} minor={a.key?.mode === 'minor'} used={new Set(unique.map(shown))} inst={(inst === 'piano' || inst === 'bass' ? inst : 'guitar') as ShapeInst} flats={flats} />}
+        {sheetKind === 'notes' && <SheetMusic a={a} segs={segs} view={shown} flats={flats} transpose={transpose} />}
+      </>}
       {tab === 'stems' && stemsView}
 
       {/* pinned chord diagrams + player */}
@@ -455,8 +472,8 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
 
       {sheet === 'chord' && popChord && <Sheet title={nm(popChord)} onClose={() => setSheet('')}>
         <div className="n-pop">
-          <ChordShape chord={shown(popChord)} capo={capo} size={inst === 'piano' ? 140 : 170} instrument={inst} />
-          <span className="n-small n-muted">{t('Tap the diagram for other shapes')}</span>
+          <ShapesChart chords={[shown(popChord)]} inst={(inst === 'piano' || inst === 'bass' ? inst : 'guitar') as ShapeInst} flats={flats} />
+          <span className="n-small n-muted">{t('Tap a shape to use it everywhere. Tap a diagram on the song screen to switch shapes while playing.')}</span>
           <div className="n-row">
             <button onClick={() => hear(shown(popChord))}><I.hear style={{ width: 18 }} /> {t('Hear')}</button>
             <div className="n-seg">{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => setInst(i)}>{t(INST_NAME[i])}</button>)}</div>
@@ -562,3 +579,21 @@ function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: bool
   </div>
 }
 
+
+const SOLF = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si']
+/** Chords of the key, named by solfège degree, with their shapes; chords used in the song are marked. */
+function KeyChart({ keyRoot, minor, used, inst, flats }: { keyRoot: number; minor: boolean; used: Set<string>; inst: ShapeInst; flats: boolean }) {
+  const steps: [number, string][] = minor ? [[0, 'min'], [2, 'dim'], [3, 'maj'], [5, 'min'], [7, 'min'], [7, 'maj'], [8, 'maj'], [10, 'maj']] : [[0, 'maj'], [2, 'min'], [4, 'min'], [5, 'maj'], [7, 'maj'], [9, 'min'], [11, 'dim'], [7, '7']]
+  const chords = steps.map(([iv, q]) => toLabel({ root: (keyRoot + iv) % 12, quality: q, bass: null }))
+  const extra = [...used].filter((l) => !chords.includes(l))
+  return <div>
+    <p className="n-small n-muted" style={{ margin: '0 2px 10px' }}>{t('Chords that belong to')} <b>{display(toLabel({ root: keyRoot, quality: minor ? 'min' : 'maj', bass: null }), flats)}</b>. {t('Amber = used in this song.')}</p>
+    <div className="kc-grid">{chords.map((l, i) => <div key={l + i} className={'kc-card' + (used.has(l) ? ' used' : '')}>
+      <span className="deg">{SOLF[(keyRoot + steps[i][0]) % 12]}</span>
+      <b><bdi>{display(l, flats)}</bdi></b>
+      <ShapeView chord={l} inst={inst} size={inst === 'piano' ? 44 : 52} flats={flats} />
+    </div>)}</div>
+    {extra.length > 0 && <><div className="n-h2">{t('Also in this song (outside the key)')}</div>
+      <div className="kc-grid">{extra.map((l) => <div key={l} className="kc-card used out"><span className="deg">{t('borrowed')}</span><b><bdi>{display(l, flats)}</bdi></b><ShapeView chord={l} inst={inst} size={inst === 'piano' ? 44 : 52} flats={flats} /></div>)}</div></>}
+  </div>
+}

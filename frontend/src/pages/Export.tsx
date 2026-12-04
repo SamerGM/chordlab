@@ -15,6 +15,7 @@ import { cachedTranslation, translateLines } from '../translate'
 import { Stars } from '../ui/bits'
 import { BassRoot, GuitarBox, OPEN_SHAPES, PianoKeys } from '../ui/diagrams'
 import { I } from '../ui/icons'
+import { allGuitarShapes, BassFret, bassPositions, GuitarShape, pickedIndex, PianoVoicing, pianoVoicings } from '../components/Shapes'
 import { Sheet } from './Song2'
 
 export type Layout = 'beatgrid' | 'sheet' | 'bars' | 'diagrams' | 'lead' | 'piano' | 'gtab' | 'btab' | 'lyrics' | 'nashville' | 'cheat' | 'stage'
@@ -69,6 +70,7 @@ export default function ExportPage({ songId, setlistId, query }: { songId?: stri
   const [trProg, setTrProg] = useState('')
   const [notation, setNotation] = useState<Record<number, { imgs: { src: string; h: number }[]; status: string }>>({})
   const [frets, setFrets] = useState<Record<string, (number | null)[]>>({})
+  const [allFrets, setAllFrets] = useState<Record<string, (number | null)[][]>>({})
   const [panel, setPanel] = useState<'' | 'worship'>('')
   const pagesRef = useRef<HTMLDivElement>(null)
 
@@ -123,8 +125,8 @@ export default function ExportPage({ songId, setlistId, query }: { songId?: stri
   useEffect(() => {
     const need = allUniq.filter((l) => !(l in frets))
     if (!need.length) return
-    Promise.all(need.map((l) => getShapes(l, 'guitar', st.tuning || 'standard').then((r: any) => [l, ((r.shapes || r)[0]?.frets) || null] as const).catch(() => [l, null] as const)))
-      .then((p) => setFrets((f) => ({ ...f, ...Object.fromEntries(p.map(([l, fr]) => [l, fr || OPEN_SHAPES[display(l)] || null])) })))
+    Promise.all(need.map((l) => allGuitarShapes(l, st.tuning || 'standard').then((list) => [l, list] as const).catch(() => [l, [] as (number | null)[][]] as const)))
+      .then((p) => { setAllFrets((f) => ({ ...f, ...Object.fromEntries(p) })); setFrets((f) => ({ ...f, ...Object.fromEntries(p.map(([l, list]) => [l, list[Math.min(pickedIndex(l, 'guitar'), Math.max(0, list.length - 1))] || OPEN_SHAPES[display(l)] || null])) })) })
   }, [allUniq.join('|')])
 
   const info = LAYOUTS.find((l) => l.id === o.layout)!
@@ -153,7 +155,7 @@ export default function ExportPage({ songId, setlistId, query }: { songId?: stri
     const out: Block[] = []
     if (setlistId && docs.length) out.push({ k: 'cover', node: <SetlistCover name={setName} docs={docs} o={o} />, after: true })
     docs.forEach((d) => {
-      const r = new Renderer(d, o, frets, contentW, (seg, label) => setFix({ song: d.i, seg, label }))
+      const r = new Renderer(d, o, frets, contentW, (seg, label) => setFix({ song: d.i, seg, label }), allFrets)
       out.push({ k: `h${d.i}`, node: r.header(), before: d.i > 0 || !!setlistId, song: d.a.song.title })
       if (info.notation) {
         const n = notation[d.i]
@@ -162,7 +164,7 @@ export default function ExportPage({ songId, setlistId, query }: { songId?: stri
       } else out.push(...r.body())
     })
     return out
-  }, [docs, o, frets, notation, contentW, setName])
+  }, [docs, o, frets, allFrets, notation, contentW, setName])
 
   const { pages, blocks: shownBlocks } = usePaginate(blocks, contentW, contentH)
 
@@ -380,7 +382,7 @@ function keyLine(d: Doc, plain = false) {
 }
 
 class Renderer {
-  constructor(public d: Doc, public o: Opts, public frets: Record<string, (number | null)[]>, public w: number, public onFix: (seg: number, label: string) => void) {}
+  constructor(public d: Doc, public o: Opts, public frets: Record<string, (number | null)[]>, public w: number, public onFix: (seg: number, label: string) => void, public allFrets: Record<string, (number | null)[][]> = {}) {}
   big = this.o.layout === 'stage'
   key0 = ((this.d.a.key?.root ?? 0) + this.d.transpose - this.d.capo + 120) % 12
   name = (l: string) => {
@@ -393,8 +395,9 @@ class Renderer {
     if (this.o.dinst === 'none') return null
     return <div className="ex-dia" key={l + size}>
       <b><bdi>{chordName(s, this.d.flats, this.o.names)}</bdi></b>
-      {this.o.dinst === 'guitar' ? (this.frets[s] ? <GuitarBox frets={this.frets[s]} width={size} color="#D97706" line="#777" ink="#222" /> : <div style={{ height: size * 1.25 }} />)
-        : this.o.dinst === 'piano' ? <PianoKeys chord={s} width={size * 1.6} flats={this.d.flats} dark={false} /> : <BassRoot chord={s} width={size * 1.6} />}
+      {this.o.dinst === 'guitar' ? (this.frets[s] ? <GuitarShape frets={this.frets[s]} width={size} color="#D97706" line="#777" ink="#222" /> : <div style={{ height: size * 1.25 }} />)
+        : this.o.dinst === 'piano' ? (() => { const vs = pianoVoicings(s); const v = vs[Math.min(pickedIndex(s, 'piano'), vs.length - 1)]; return v ? <PianoVoicing notes={v.notes} width={size * 1.6} flats={this.d.flats} dark={false} /> : null })()
+          : (() => { const vs = bassPositions(s); const v = vs[Math.min(pickedIndex(s, 'bass'), vs.length - 1)]; return v ? <BassFret string={v.string} fret={v.fret} width={size * 1.6} flats={this.d.flats} /> : null })()}
     </div>
   }
   helper(ln: Line) {
@@ -486,7 +489,14 @@ class Renderer {
         }
       })
     } else if (L === 'cheat') {
-      out.push(this.chordsBlock(`c${d.i}`))
+      out.push({ k: `cs${d.i}`, node: <div className="ex-sec">{t('Every shape of every chord')}</div> })
+      d.uniq.forEach((s0, ci) => {
+        const name = chordName(s0, d.flats, o.names)
+        const items: React.ReactNode[] = o.dinst === 'piano' ? pianoVoicings(s0).map((v, k) => <div key={k} className="ex-dia"><PianoVoicing notes={v.notes} width={120} flats={d.flats} dark={false} /><span className="ex-vn">{t(v.name)}</span></div>)
+          : o.dinst === 'bass' ? bassPositions(s0).map((v, k) => <div key={k} className="ex-dia"><BassFret string={v.string} fret={v.fret} width={100} flats={d.flats} /><span className="ex-vn">{v.name}</span></div>)
+            : (this.allFrets[s0] || []).slice(0, 6).map((fr, k) => <div key={k} className="ex-dia"><GuitarShape frets={fr} width={64} color="#D97706" line="#777" ink="#222" /></div>)
+        out.push({ k: `cv${d.i}-${ci}`, node: <div className="ex-cheatrow"><b className="ex-c" dir="ltr">{name}</b><div className="ex-dias">{items}</div></div> })
+      })
       const map: { name: string; prog: string }[] = []
       d.measures.forEach((m) => {
         if (m.section || !map.length) map.push({ name: m.section ? sectionName(m.section) : t('Intro'), prog: '' })

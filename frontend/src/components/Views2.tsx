@@ -2,6 +2,7 @@
 // Diagrams queue (NOW → NEXT → THEN, slides up), instrument-shaped NOW badge with the real position, countdown helpers.
 import { useEffect, useMemo, useState } from 'react'
 import { Analysis, getShapes, Seg } from '../api'
+import { ShapeInst, ShapeView } from './Shapes'
 import { display } from '../chords'
 import { ccStyle } from '../chordColor'
 import { sectionName, t } from '../i18n'
@@ -74,12 +75,9 @@ export function useGuitarFrets(chord: string, capo = 0): (number | null)[] | nul
   return fr
 }
 
-export function Dia({ chord, inst, size = 80, capo = 0, flats }: { chord: string; inst: Inst; size?: number; capo?: number; flats?: boolean }) {
-  const fr = useGuitarFrets(inst === 'guitar' ? chord : '', capo)
-  if (!chord || chord === 'N') return <span className="n-muted">–</span>
-  if (inst === 'piano') return <PianoKeys chord={chord} width={size * 1.3} flats={flats} />
-  if (inst === 'bass') return <BassRoot chord={chord} width={size * 1.2} />
-  return fr ? <GuitarBox frets={fr} width={size} /> : <span className="n-muted n-small">{display(chord, flats)}</span>
+export function Dia({ chord, inst, size = 80, capo = 0, flats, cycle = true }: { chord: string; inst: Inst; size?: number; capo?: number; flats?: boolean; cycle?: boolean }) {
+  const si = (inst === 'piano' || inst === 'bass' ? inst : 'guitar') as ShapeInst
+  return <ShapeView chord={chord} inst={si} size={si === 'piano' ? size * 0.8 : si === 'bass' ? size * 0.8 : size} capo={0 * capo} flats={flats} cycle={cycle} counter={size >= 50} />
 }
 
 /** NOW badge: guitar pick (guitar, bass) or piano keys (piano), with the real position inside. */
@@ -87,12 +85,11 @@ export function NowBadge({ chord, inst, capo = 0, flats, size = 150 }: { chord: 
   const col = chord && chord !== 'N' ? chordColor(chord) : '#8A94AD'
   const bg = chord && chord !== 'N' ? chordBg(chord) : '#151C2E'
   const name = chord && chord !== 'N' ? display(chord, flats) : '–'
-  const fr = useGuitarFrets(inst === 'guitar' ? chord : '', capo)
   if (inst === 'piano') return (
-    <div className="n-nowbadge piano" style={{ width: size * 1.1, borderColor: col, background: '#151C2E' }}>
+    <div className="n-nowbadge piano" style={{ width: size * 1.15, borderColor: col, background: '#151C2E' }}>
       <span className="lbl" style={{ color: col }}>{t('NOW')}</span>
       <b style={{ color: col }}><bdi>{name}</bdi></b>
-      <PianoKeys chord={chord} width={size * 0.95} flats={flats} />
+      <ShapeView chord={chord} inst="piano" size={size * 0.58} flats={flats} />
     </div>
   )
   return (
@@ -101,7 +98,7 @@ export function NowBadge({ chord, inst, capo = 0, flats, size = 150 }: { chord: 
       <div className="in">
         <span className="lbl" style={{ color: col }}>{t('NOW')}</span>
         <b style={{ color: col }}><bdi>{name}</bdi></b>
-        {inst === 'guitar' ? (fr ? <GuitarBox frets={fr} width={size * 0.36} /> : null) : <BassRoot chord={chord} width={size * 0.5} />}
+        <ShapeView chord={chord} inst={inst === 'bass' ? 'bass' : 'guitar'} size={inst === 'bass' ? size * 0.34 : size * 0.38} capo={0 * capo} flats={flats} counter={false} />
       </div>
     </div>
   )
