@@ -9,7 +9,7 @@ import { ccClass, ccStyle } from '../chordColor'
 const VERSION = '2.0'
 
 export function Splash({ onDone }: { onDone: () => void }) {
-  useEffect(() => { const h = setTimeout(onDone, 2000); return () => clearTimeout(h) }, [onDone])
+  useEffect(() => { const h = setTimeout(onDone, 2500); return () => clearTimeout(h) }, [onDone])
   return (
     <div className="n-splash" onClick={onDone}>
       <div className="glow" />
@@ -128,16 +128,16 @@ export function Onboarding() {
         <h1>{t('How should lyrics show?')}</h1>
         <p className="sub">{t('Pick for Arabic and English songs. Change it any time.')}</p>
         <div className="n-lh"><span className="n-badge acc">عربي</span>{t('Arabic songs')}</div>
-        <div className="n-lrow">
-          {opt(ar, setAr, 'ar', t('Arabic'), 'بكلِّ قلبي', undefined, true)}
-          {opt(ar, setAr, 'ar+franco', '+ Franco', 'بكلِّ قلبي', 'bi kol qalbi', true)}
-          {opt(ar, setAr, 'ar+en', '+ ' + t('English'), 'بكلِّ قلبي', 'with all my heart', true)}
+        <div className="n-lcol">
+          {opt(ar, setAr, 'ar', t('Arabic only'), 'آتي إليكَ يا يسوعُ بكلِّ قلبي', undefined, true)}
+          {opt(ar, setAr, 'ar+franco', t('Arabic + Franco'), 'آتي إليكَ يا يسوعُ بكلِّ قلبي', 'ati elaika ya yasou3 bi kol qalbi', true)}
+          {opt(ar, setAr, 'ar+en', t('Arabic + English translation'), 'آتي إليكَ يا يسوعُ بكلِّ قلبي', 'I come to You, Jesus, with all my heart', true)}
         </div>
         <div className="n-lh"><span className="n-badge" style={{ background: '#13283A', color: 'var(--blue)' }}>EN</span>{t('English songs')}</div>
-        <div className="n-lrow">
-          {opt(en, setEn, 'en', t('English'), 'Here I am')}
-          {opt(en, setEn, 'en+arletters', '+ عربي ' + t('letters'), 'Here I am', 'هير آي آم')}
-          {opt(en, setEn, 'en+ar', '+ ' + t('Arabic'), 'Here I am', 'ها أنا')}
+        <div className="n-lcol">
+          {opt(en, setEn, 'en', t('English only'), 'Here I am to worship, here I am to bow down')}
+          {opt(en, setEn, 'en+arletters', t('English + Arabic letters'), 'Here I am to worship, here I am to bow down', 'هير آي آم تو وورشيب، هير آي آم تو باو داون')}
+          {opt(en, setEn, 'en+ar', t('English + Arabic translation'), 'Here I am to worship, here I am to bow down', 'ها أنا هنا لأسجد، ها أنا هنا لأنحني')}
         </div>
         <div className="card n-small n-muted" style={{ display: 'flex', gap: 8, marginTop: 14 }}><I.sheet style={{ width: 18, color: 'var(--accent)', flex: 'none' }} />{t('Other languages show as sung, with an optional translation.')}</div>
         <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button><button className="n-btn ghost" onClick={back}>{t('Back')}</button></div>

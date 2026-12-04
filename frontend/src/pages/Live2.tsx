@@ -143,15 +143,17 @@ function PickDial({ cents, ok, note }: { cents: number | null; ok: boolean; note
 export function TunerPage2() {
   const { instrument, tuning, a4, set } = useSettings()
   const [tunings, setTunings] = useState<Record<string, Record<string, string>>>({})
-  const [inst, setInst] = useState(['bass', 'ukulele'].includes(instrument) ? instrument : 'guitar')
+  const [inst, setInst] = useState(['bass', 'ukulele', 'piano'].includes(instrument) ? instrument : 'guitar')
   const [notes, setNotes] = useState<number[]>([])
   const [on, setOn] = useState(false)
   const [mono, setMono] = useState<{ note: string; midi: number; cents: number; freq: number } | null>(null)
   const [poly, setPoly] = useState<StringReading[]>([])
   const [mode, setMode] = useState<'mono' | 'poly'>('mono')
   const [err, setErr] = useState('')
+  const [refOpen, setRefOpen] = useState(false)
   const mic = useRef<MicInput | null>(null)
   const raf = useRef(0)
+  const chromatic = inst === 'piano'
   useEffect(() => { api('/api/tunings').then(setTunings).catch(() => {}) }, [])
   useEffect(() => {
     const tt = tunings[inst]
@@ -186,24 +188,28 @@ export function TunerPage2() {
   return (
     <div className="n-page tn">
       <div className="n-top"><a className="n-iconbtn btn" href="#/tools" aria-label={t('Back')}><I.back /></a><h1>{t('Tuner')}</h1></div>
-      <div className="n-seg" style={{ marginBottom: 8 }}>{['guitar', 'bass', 'ukulele'].map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => { setInst(i); set({ tuning: Object.keys(tunings[i] || { standard: '' })[0] }) }}>{t(i[0].toUpperCase() + i.slice(1))}</button>)}</div>
-      <div className="n-row" style={{ gap: 8, marginBottom: 6 }}>
-        <select className="n-input" style={{ marginBottom: 0 }} value={tuning} onChange={(e) => set({ tuning: e.target.value })}>{Object.keys(tunings[inst] || { standard: '' }).map((x) => <option key={x} value={x}>{x}</option>)}</select>
-        <div className="ex-step" style={{ flex: 'none' }}><button onClick={() => set({ a4: Math.max(415, a4 - 1) })}>−</button><span style={{ minWidth: 70 }}>A4 {a4}</span><button onClick={() => set({ a4: Math.min(466, a4 + 1) })}>+</button></div>
-      </div>
+      <div className="n-seg" style={{ marginBottom: 8 }}>{['guitar', 'bass', 'ukulele', 'piano'].map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => { setInst(i); if (i !== 'piano') set({ tuning: Object.keys(tunings[i] || { standard: '' })[0] }); else setMode('mono') }}>{t(i[0].toUpperCase() + i.slice(1))}</button>)}</div>
+      {!chromatic ? <select className="n-input" style={{ marginBottom: 6 }} value={tuning} onChange={(e) => set({ tuning: e.target.value })}>{Object.keys(tunings[inst] || { standard: '' }).map((x) => <option key={x} value={x}>{t('Tuning')}: {x}</option>)}</select>
+        : <p className="n-small n-muted" style={{ margin: '4px 2px 6px' }}>{t('Play any key or note — the tuner shows which note it is and how far it is from perfect. Also works for voice, violin, oud and keyboards.')}</p>}
       {mode === 'mono' ? <>
         <PickDial cents={mono?.cents ?? null} ok={ok} note={mono?.note || '–'} />
         <div className="tn-read">{mono ? `${mono.cents > 0 ? '+' : ''}${mono.cents} ${t('cents')} · ${mono.freq.toFixed(1)} Hz` : on ? t('Play one string') : t('Tap Start, then play one string')}</div>
-        <div className="tn-strings">{notes.map((n, i) => <span key={i} className={n === target ? (ok ? 'ok' : 'on') : ''}>{noteName(n).replace(/-?\d+$/, '')}{n === target && ok && ' ✓'}</span>)}</div>
+        {chromatic ? <div className="tn-strings">{mono ? <span className={ok ? 'ok' : 'on'}>{noteName(mono.midi)}{ok && ' ✓'}</span> : <span>–</span>}</div> : <div className="tn-strings">{notes.map((n, i) => <span key={i} className={n === target ? (ok ? 'ok' : 'on') : ''}>{noteName(n).replace(/-?\d+$/, '')}{n === target && ok && ' ✓'}</span>)}</div>}
       </> : <div className="tn-poly">{poly.map((s, i) => {
         const good = s.cents !== null && Math.abs(s.cents) < 5
         return <div key={i} className="row"><b>{noteName(s.midi).replace(/-?\d+$/, '')}</b>
           <div className="bar"><i style={{ left: `${50 + Math.max(-50, Math.min(50, s.cents ?? 0))}%`, opacity: s.cents === null ? 0.15 : 1, background: good ? '#FFB547' : '#E8ECF5' }} /><u /></div>
           <span className={good ? 'ok' : 'n-muted'}>{s.cents === null ? t('not heard') : good ? '✓' : `${s.cents > 0 ? '+' : ''}${s.cents}¢`}</span></div>
       })}<p className="n-small n-muted">{t('Strum all open strings and let them ring.')}</p></div>}
-      <div className="n-seg" style={{ margin: '12px 0' }}><button className={mode === 'mono' ? 'on acc' : ''} onClick={() => setMode('mono')}>{t('One string')}</button><button className={mode === 'poly' ? 'on acc' : ''} onClick={() => setMode('poly')}>{t('All strings')}</button></div>
+      {!chromatic && <div className="n-seg" style={{ margin: '12px 0' }}><button className={mode === 'mono' ? 'on acc' : ''} onClick={() => setMode('mono')}>{t('One string')}</button><button className={mode === 'poly' ? 'on acc' : ''} onClick={() => setMode('poly')}>{t('All strings')}</button></div>}
       <button className="primary n-btn block" onClick={on ? stop : start}>{on ? t('Stop') : <><I.mic style={{ width: 18 }} /> {t('Start')}</>}</button>
       {err && <div className="n-err">{err}</div>}
+      <button className="n-btn ghost block" style={{ marginTop: 10 }} onClick={() => setRefOpen(!refOpen)}>{t('Reference pitch')}: A = {a4} Hz {a4 === 440 ? `(${t('standard')})` : ''} {refOpen ? '▴' : '▾'}</button>
+      {refOpen && <div className="card" style={{ marginTop: 6 }}>
+        <p className="n-small n-muted" style={{ marginTop: 0 }}>{t('Almost everyone tunes to A = 440 Hz. Change it only if your band or a recording is tuned slightly higher or lower (for example 432 or 442).')}</p>
+        <div className="ex-step"><button onClick={() => set({ a4: Math.max(415, a4 - 1) })}>−</button><span>A = {a4} Hz</span><button onClick={() => set({ a4: Math.min(466, a4 + 1) })}>+</button></div>
+        {a4 !== 440 && <button className="n-btn block" style={{ marginTop: 8 }} onClick={() => set({ a4: 440 })}>{t('Back to 440 Hz')}</button>}
+      </div>}
     </div>
   )
 }

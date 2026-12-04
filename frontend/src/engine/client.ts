@@ -93,6 +93,8 @@ export async function deviceImportLink(link: string, lyrics?: boolean) {
   const { registerPlugin, Capacitor } = await import('@capacitor/core')
   if (!Capacitor.isNativePlatform()) throw new Error('Link import on this device needs the Android app (or a ChordLab server).')
   const LinkImport = registerPlugin<{ download(o: { url: string }): Promise<{ path: string; title: string; artist: string; ext: string }> }>('LinkImport')
+  const id = (/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(link) || [])[1]
+  if (id) link = `https://www.youtube.com/watch?v=${id}`
   const r = await LinkImport.download({ url: link })
   const bytes = await (await fetch(Capacitor.convertFileSrc(r.path))).arrayBuffer()
   return deviceImport(bytes, 'source' + (r.ext || '.m4a'), { title: r.title, artist: r.artist, sourceType: 'url', sourceRef: link, lyrics })

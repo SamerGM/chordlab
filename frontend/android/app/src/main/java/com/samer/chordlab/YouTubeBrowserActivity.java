@@ -56,7 +56,8 @@ public class YouTubeBrowserActivity extends Activity {
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> {
             Intent r = new Intent();
-            r.putExtra("url", current);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:youtu\\.be/|[?&]v=|/shorts/|/live/)([A-Za-z0-9_-]{11})").matcher(current);
+            r.putExtra("url", m.find() ? "https://www.youtube.com/watch?v=" + m.group(1) : current);
             r.putExtra("title", web.getTitle() == null ? "" : web.getTitle().replace(" - YouTube", ""));
             setResult(RESULT_OK, r);
             finish();

@@ -80,7 +80,7 @@ export function SheetMusic({ a, segs, view, flats, transpose }: { a: Analysis; s
     const at = new alphaTab.AlphaTabApi(host.current, {
       core: { fontDirectory: '/font/', useWorkers: true },
       display: { layoutMode: alphaTab.LayoutMode.Page, scale: 0.95, staveProfile: alphaTab.StaveProfile.Default },
-      player: { enablePlayer: true, enableCursor: true, enableUserInteraction: true, soundFont: '/soundfont/sonivox.sf2', scrollElement: document.scrollingElement as HTMLElement },
+      player: { enablePlayer: true, enableCursor: true, enableUserInteraction: true, soundFont: '/soundfont/GeneralUser-GS.sf2', scrollElement: document.scrollingElement as HTMLElement },
     } as any)
     at.playerStateChanged.on((e) => setPlaying(e.state === alphaTab.synth.PlayerState.Playing))
     at.renderFinished.on(() => setStatus(''))

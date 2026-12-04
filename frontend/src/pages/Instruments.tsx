@@ -137,7 +137,7 @@ function Piano({ synth, chords, flats }: { synth: WorkletSynthesizer; chords: st
     const base = 12 * (oct + 1) + ch.root
     const notes = pitchClasses(ch).map((pc) => base + ((pc - ch.root! + 12) % 12))
     const bass = (ch.bass ?? ch.root) + 12 * oct
-    ;[bass, ...notes].forEach((n) => pluck(synth, 0, n, 92, 1600))
+    ;[bass, ...notes].forEach((n, k) => setTimeout(() => pluck(synth, 0, n, k ? 84 : 92, 2600), k * 8))
     setDown(new Set(notes.map((n) => lo + ((n - lo) % 12 + 12) % 12)))
   }
   return (

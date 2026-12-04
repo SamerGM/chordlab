@@ -4,7 +4,18 @@ import { I } from '../ui/icons'
 
 const SIGS: [string, number, number][] = [['2/4', 2, 4], ['3/4', 3, 4], ['4/4', 4, 4], ['6/8', 6, 8], ['5/4', 5, 4], ['7/8', 7, 8], ['12/8', 12, 8]]
 const SUBS: [string, number][] = [['♩', 1], ['♪♪', 2], ['3 ♪', 3], ['♬', 4]]
-const SOUNDS = ['Wood', 'Click', 'Beep', 'Cowbell'] as const
+const SOUNDS = ['Wood', 'Claves', 'Click', 'Stick', 'Cowbell', 'Hi-hat', 'Beep'] as const
+const FILE: Record<string, string> = { Wood: 'wood', Claves: 'claves', Click: 'click', Stick: 'stick', Cowbell: 'cowbell', 'Hi-hat': 'hihat' }
+const buffers: Record<string, AudioBuffer> = {}
+async function loadSound(c: AudioContext, name: string) {
+  const f = FILE[name]
+  if (!f) return
+  for (const k of [f, f + '-accent']) {
+    if (buffers[k]) continue
+    const r = await fetch(`/metronome/${k}.wav`)
+    buffers[k] = await c.decodeAudioData(await r.arrayBuffer())
+  }
+}
 type Accent = 'accent' | 'normal' | 'mute'
 
 function tempoName(b: number) {
@@ -17,7 +28,10 @@ export function MetronomePage() {
   const [bpm, setBpm] = useState<number>(saved.bpm || 96)
   const [sig, setSig] = useState<number>(saved.sig ?? 2)
   const [sub, setSub] = useState<number>(saved.sub ?? 0)
-  const [sound, setSound] = useState<typeof SOUNDS[number]>(saved.sound || 'Wood')
+  const [sound, setSound] = useState<typeof SOUNDS[number]>(SOUNDS.includes(saved.sound) ? saved.sound : 'Wood')
+  const [typing, setTyping] = useState(false)
+  const [tapN, setTapN] = useState(0)
+  const [flash, setFlash] = useState(false)
   const [acc, setAcc] = useState<Accent[]>(saved.acc || [])
   const [on, setOn] = useState(false)
   const [beat, setBeat] = useState(-1)
@@ -34,14 +48,17 @@ export function MetronomePage() {
 
   const click = (when: number, kind: 'accent' | 'normal' | 'sub') => {
     const c = ctx.current!
-    const o = c.createOscillator(), g = c.createGain()
-    const s = st.current.sound
-    const f = { Wood: [1600, 1150, 900], Click: [2600, 2000, 1500], Beep: [1320, 880, 660], Cowbell: [800, 560, 540] }[s]
-    o.type = s === 'Beep' ? 'sine' : s === 'Cowbell' ? 'square' : 'triangle'
-    o.frequency.value = kind === 'accent' ? f[0] : kind === 'normal' ? f[1] : f[2]
-    const v = kind === 'accent' ? 0.9 : kind === 'normal' ? 0.6 : 0.3
-    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(v, when + 0.002); g.gain.exponentialRampToValueAtTime(0.001, when + (s === 'Cowbell' ? 0.12 : 0.05))
-    o.connect(g).connect(c.destination); o.start(when); o.stop(when + 0.15)
+    const snd = st.current.sound
+    const g = c.createGain()
+    g.gain.value = kind === 'accent' ? 1 : kind === 'normal' ? 0.7 : 0.38
+    g.connect(c.destination)
+    const f = FILE[snd]
+    const buf = f && (kind === 'accent' ? buffers[f + '-accent'] : buffers[f])
+    if (buf) { const src = c.createBufferSource(); src.buffer = buf; src.connect(g); src.start(when); return }
+    const o = c.createOscillator(), e = c.createGain()
+    o.type = 'sine'; o.frequency.value = kind === 'accent' ? 1760 : kind === 'normal' ? 1320 : 990
+    e.gain.setValueAtTime(0, when); e.gain.linearRampToValueAtTime(0.6, when + 0.003); e.gain.exponentialRampToValueAtTime(0.001, when + 0.08)
+    o.connect(e).connect(g); o.start(when); o.stop(when + 0.1)
   }
   const schedule = () => {
     const c = ctx.current!
@@ -55,10 +72,16 @@ export function MetronomePage() {
       idx.current++
     }
   }
-  const start = async () => {
-    ctx.current = ctx.current || new AudioContext()
+  const audio = async () => {
+    ctx.current = ctx.current || new AudioContext({ latencyHint: 'interactive' })
     await ctx.current.resume()
-    nextT.current = ctx.current.currentTime + 0.05; idx.current = 0
+    await loadSound(ctx.current, st.current.sound).catch(() => {})
+    return ctx.current
+  }
+  const start = async (at?: number) => {
+    const c = await audio()
+    clearInterval(timer.current)
+    nextT.current = at ?? c.currentTime + 0.05; idx.current = 0
     timer.current = setInterval(schedule, 25)
     setOn(true)
   }
@@ -66,14 +89,22 @@ export function MetronomePage() {
   useEffect(() => () => { clearInterval(timer.current); ctx.current?.close() }, [])
   // keep the beat counter in step with a changed signature
   useEffect(() => { idx.current = 0 }, [sig, sub])
-  const tap = () => {
+  const tap = async () => {
     const now = performance.now()
-    if (taps.current.length && now - taps.current[taps.current.length - 1] > 2000) taps.current = []
+    if (taps.current.length && now - taps.current[taps.current.length - 1] > 2500) taps.current = []
     taps.current.push(now)
+    setTapN(taps.current.length); setFlash(true); setTimeout(() => setFlash(false), 90)
+    const c = await audio()
+    if (!on) click(c.currentTime + 0.005, taps.current.length === 1 ? 'accent' : 'normal')
     if (taps.current.length >= 2) {
-      const d = taps.current.slice(-8)
-      const gaps = d.slice(1).map((x, i) => x - d[i])
-      setBpm(Math.max(30, Math.min(300, Math.round(60000 / (gaps.reduce((s, x) => s + x, 0) / gaps.length)))))
+      const d = taps.current.slice(-7)
+      const gaps = d.slice(1).map((x, i) => x - d[i]).sort((x, y) => x - y)
+      const med = gaps[Math.floor(gaps.length / 2)]
+      const good = gaps.filter((g) => Math.abs(g - med) < med * 0.25)
+      const avg = good.reduce((sum, x) => sum + x, 0) / good.length
+      const nb = Math.max(30, Math.min(300, Math.round(60000 / avg)))
+      setBpm(nb); st.current.bpm = nb
+      if (taps.current.length === 4 && !on) start(c.currentTime + avg / 1000)
     }
   }
   const cycle = (i: number) => { const a = [...accents]; a[i] = a[i] === 'accent' ? 'normal' : a[i] === 'normal' ? 'mute' : 'accent'; setAcc(a) }
@@ -91,21 +122,25 @@ export function MetronomePage() {
       <p className="n-small n-muted" style={{ textAlign: 'center', margin: '4px 0 0' }}>{t('Tap a beat to accent or mute it')}</p>
       <div className="n-row" style={{ justifyContent: 'space-between', margin: '18px 4px 4px' }}>
         <button className="n-mstep" onClick={() => set(bpm - 1)} aria-label="−1">−</button>
-        <div style={{ textAlign: 'center' }}><div className="n-mbpm">{bpm}</div><div style={{ color: 'var(--accent)', fontSize: 14 }}>BPM · {tempoName(bpm)}</div></div>
+        <div style={{ textAlign: 'center' }}>{typing
+          ? <input className="n-mbpm n-mbpm-in" type="number" inputMode="numeric" autoFocus defaultValue={bpm} min={30} max={300}
+              onBlur={(e) => { set(+e.target.value || bpm); setTyping(false) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+          : <button className="n-mbpm" onClick={() => setTyping(true)} title={t('Tap to type a number')}>{bpm}</button>}<div style={{ color: 'var(--accent)', fontSize: 14 }}>BPM · {tempoName(bpm)}</div></div>
         <button className="n-mstep" onClick={() => set(bpm + 1)} aria-label="+1">+</button>
       </div>
       <input type="range" min={30} max={300} value={bpm} onChange={(e) => set(+e.target.value)} style={{ width: '100%', margin: '12px 0' }} />
-      <button className="n-tap" onClick={tap}><I.hand style={{ width: 24 }} />{t('TAP TEMPO')}<small>{t('tap 4+ times')}</small></button>
+      <button className={'n-tap' + (flash ? ' hit' : '')} onPointerDown={(e) => { e.preventDefault(); tap() }}><I.hand style={{ width: 24 }} />{t('TAP TEMPO')}<small>{tapN > 0 && tapN < 4 && !on ? `${tapN} / 4` : on ? t('keep tapping to adjust') : t('tap 4 times to start')}</small></button>
       <div className="n-h2">{t('Time signature')}</div>
       <div className="n-row" style={{ gap: 6 }}>
         {SIGS.slice(0, more ? 7 : 4).map(([n], i) => <button key={n} className={'n-chipbtn' + (sig === i ? ' on' : '')} style={{ flex: 1 }} onClick={() => { setSig(i); setAcc([]) }}>{n}</button>)}
         {!more && <button className="n-chipbtn" onClick={() => setMore(true)}>{t('more')}</button>}
       </div>
+      <div className="n-h2">{t('Sound')}</div>
+      <div className="n-msounds">{SOUNDS.map((x) => <button key={x} className={'n-chipbtn' + (sound === x ? ' on' : '')} onClick={async () => { setSound(x); st.current.sound = x; const c = await audio(); await loadSound(c, x).catch(() => {}); click(c.currentTime + 0.01, 'accent') }}>{t(x)}</button>)}</div>
       <div className="n-h2">{t('Each beat')}</div>
       <div className="n-row" style={{ gap: 6 }}>{SUBS.map(([n], i) => <button key={n} className={'n-chipbtn' + (sub === i ? ' on' : '')} style={{ flex: 1 }} onClick={() => setSub(i)}>{n}</button>)}</div>
       <div className="n-row" style={{ gap: 8, marginTop: 18 }}>
-        <select value={sound} onChange={(e) => setSound(e.target.value as any)} style={{ flex: 1, height: 52 }}>{SOUNDS.map((x) => <option key={x} value={x}>{t('Sound')}: {t(x)}</option>)}</select>
-        <button className="primary n-btn" style={{ flex: 1.2, height: 52, fontSize: 17 }} onClick={on ? stop : start}>{on ? <><I.pausef style={{ width: 20 }} /> {t('Stop')}</> : <><I.playf style={{ width: 20 }} /> {t('Start')}</>}</button>
+        <button className="primary n-btn" style={{ flex: 1, height: 54, fontSize: 17 }} onClick={() => (on ? stop() : start())}>{on ? <><I.pausef style={{ width: 20 }} /> {t('Stop')}</> : <><I.playf style={{ width: 20 }} /> {t('Start')}</>}</button>
       </div>
     </div>
   )

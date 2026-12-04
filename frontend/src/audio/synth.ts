@@ -1,4 +1,5 @@
-// Shared General-MIDI synth for the touch instruments and the sing page (SpessaSynth + the bundled SoniVox bank).
+// Shared General-MIDI synth for the touch instruments and the sing page (SpessaSynth + GeneralUser GS, a full
+// 32 MB General MIDI bank with sampled piano, guitars, basses and drums; SoniVox is the small fallback).
 import { WorkletSynthesizer } from 'spessasynth_lib'
 
 let ctx: AudioContext | null = null
@@ -15,7 +16,9 @@ export async function getSynth(): Promise<{ synth: WorkletSynthesizer; ctx: Audi
     await ctx.audioWorklet.addModule('/spessasynth_processor.min.js')
     const s = new WorkletSynthesizer(ctx)
     s.connect(ctx.destination)
-    const buf = await (await fetch('/soundfont/sonivox.sf2')).arrayBuffer()
+    let r = await fetch('/soundfont/GeneralUser-GS.sf2').catch(() => null)
+    if (!r || !r.ok) r = await fetch('/soundfont/sonivox.sf2')
+    const buf = await r.arrayBuffer()
     await s.soundBankManager.addSoundBank(buf, 'main')
     await s.isReady
     synth = s

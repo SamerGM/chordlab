@@ -638,3 +638,14 @@ button.on { background: #2A2312; border-color: var(--accent); color: var(--accen
 .n-legacy .big-note, .n-legacy .big-chord { color: #FFB547; }
 .n-legacy .pitch-trace { width: 100%; border-radius: 14px; background: #0A0F1B; }
 .tr-range { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; } .tr-range label { display: grid; grid-template-columns: 50px 1fr; align-items: center; font-size: 13px; color: var(--muted); } .tr-range input { accent-color: #FFB547; }
+.n-lcol { display: flex; flex-direction: column; gap: 8px; }
+.n-lcol .n-lopt { flex-direction: row; align-items: center; text-align: start; padding: 10px 12px; gap: 12px; }
+.n-lcol .n-lopt b { font-size: 13.5px; width: 104px; flex: none; }
+.n-lcol .n-lopt .mini { flex: 1; font-size: 14px; padding: 8px 10px; gap: 3px; }
+.n-lcol .n-lopt .mini .ar { font-size: 16px; }
+.n-lcol .n-lopt .mini small { font-size: 12px; }
+.n-mbpm { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: text; }
+button.n-mbpm { justify-content: center; }
+.n-mbpm-in { width: 160px; text-align: center; background: var(--panel); border: 2px solid #FFB547; border-radius: 16px; color: var(--text); }
+.n-tap.hit { background: rgba(255, 181, 71, .3); transform: scale(.98); }
+.n-msounds { display: flex; flex-wrap: wrap; gap: 6px; }

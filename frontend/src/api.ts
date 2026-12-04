@@ -129,7 +129,13 @@ export async function searchSongs(q: string, source: 'youtube' | 'soundcloud'): 
 }
 
 /** Start getting the chords of a link; returns the new song id. */
+/** m.youtube.com, shorts, youtu.be, music.youtube and links with extra parameters → the plain watch link. */
+export function canonicalLink(u: string): string {
+  const id = (/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(u) || [])[1]
+  return id ? `https://www.youtube.com/watch?v=${id}` : u.trim()
+}
+
 export async function importLink(link: string, opts: { video?: boolean; lyrics?: boolean; split?: 'off' | 'quick' | 'full' } = {}): Promise<string> {
-  const r = await api<{ id: string }>('/api/songs/import', { method: 'POST', body: JSON.stringify({ url: link, ...opts }) })
+  const r = await api<{ id: string }>('/api/songs/import', { method: 'POST', body: JSON.stringify({ url: canonicalLink(link), ...opts }) })
   return r.id
 }

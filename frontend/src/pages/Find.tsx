@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAnalysis, importLink, isNative, searchSongs, SearchHit, api } from '../api'
+import { getAnalysis, importLink, isNative, searchSongs, SearchHit, api, canonicalLink } from '../api'
 import { onDevice } from '../engine/client'
 import { fmtTime } from '../chords'
 import { ccClass, ccStyle } from '../chordColor'
@@ -62,7 +62,7 @@ export function FindPage({ link }: { link?: string } = {}) {
         const { registerPlugin } = await import('@capacitor/core')
         const P = registerPlugin<any>('LinkImport')
         const r = await P.browse({ query: q.trim() })
-        if (r?.url) setPick({ url: r.url, title: r.title || '', channel: 'YouTube', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: 'youtube' })
+        if (r?.url) setPick({ url: canonicalLink(r.url), title: r.title || '', channel: 'YouTube', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: 'youtube' })
       }}><I.youtube style={{ width: 22, color: '#FF5A5A' }} /><span className="n-grow"><b>{t('Open YouTube inside Chord Lab')}</b><span className="n-small n-muted" style={{ display: 'block' }}>{t('Find the exact video, then tap "Get chords of this video"')}</span></span></button>}
       {clip && !hits && <div className="n-clip"><I.clip style={{ width: 22, color: 'var(--accent)' }} /><span className="n-grow"><b style={{ display: 'block' }}>{t('You copied a link')}</b><span className="n-small n-muted n-ell" style={{ display: 'block' }}>{clip}</span></span><button className="primary" onClick={() => run(clip)}>{t('Use')}</button></div>}
       {err && <div className="n-err">{err}</div>}
