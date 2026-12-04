@@ -17,8 +17,7 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-          - os: macos-latest      # Apple Silicon (PyTorch no longer ships Intel-Mac wheels)
-            name: macOS
+          # macOS removed: Mac build minutes cost 10x on GitHub and the job kept timing out.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
