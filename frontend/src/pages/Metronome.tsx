@@ -123,7 +123,7 @@ export function MetronomePage() {
       <div className="n-row" style={{ justifyContent: 'space-between', margin: '18px 4px 4px' }}>
         <button className="n-mstep" onClick={() => set(bpm - 1)} aria-label="−1">−</button>
         <div style={{ textAlign: 'center' }}>{typing
-          ? <input className="n-mbpm n-mbpm-in" type="number" inputMode="numeric" autoFocus defaultValue={bpm} min={30} max={300}
+          ? <input className="n-mbpm n-mbpm-in" type="number" inputMode="numeric" autoFocus defaultValue={bpm} min={30} max={300} style={{ width: 190, minWidth: 190, padding: "2px 8px" }}
               onBlur={(e) => { set(+e.target.value || bpm); setTyping(false) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
           : <button className="n-mbpm" onClick={() => setTyping(true)} title={t('Tap to type a number')}>{bpm}</button>}<div style={{ color: 'var(--accent)', fontSize: 14 }}>BPM · {tempoName(bpm)}</div></div>
         <button className="n-mstep" onClick={() => set(bpm + 1)} aria-label="+1">+</button>

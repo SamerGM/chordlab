@@ -263,7 +263,6 @@ export function RecordSing() {
 
   return (
     <div className="sg">
-      <p className="n-small n-muted" style={{ marginTop: 0 }}>{t('Sing or hum a melody over the click. Chord Lab writes it out with the key, chords for every bar and a lead sheet you can print.')}</p>
       <input className="n-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Title')} dir="auto" />
       <div className="ex-row"><span>{t('Tempo')}</span><div className="ex-step"><button onClick={() => setBpm(Math.max(40, bpm - 5))}>−</button><span>{bpm} BPM</span><button onClick={() => setBpm(Math.min(220, bpm + 5))}>+</button></div></div>
       <div className="ex-row"><span>{t('Beats per bar')}</span><div className="n-seg">{[2, 3, 4, 6].map((x) => <button key={x} className={bpb === x ? 'on acc' : ''} onClick={() => setBpb(x)}>{x}</button>)}</div></div>

@@ -129,7 +129,8 @@ function SheetPreview({ text }: { text: string }) {
 }
 
 function firstLine(text: string) {
-  return text.split('\n').map((l) => l.replace(/\[[^\]]*\]/g, '').trim()).find((l) => l && !/^[{[(]/.test(l))?.slice(0, 60) || ''
+  const chordOnly = (l: string) => l.split(/\s+/).every((w) => /^[A-G][#b]?[a-z0-9#+°ø]*(\/[A-G][#b]?)?$/.test(w))
+  return text.split('\n').map((l) => l.replace(/\[[^\]]*\]/g, '').trim()).find((l) => l && !/^[{[(]/.test(l) && !chordOnly(l))?.slice(0, 60) || ''
 }
 
 // ------------------------------------------------------------------ viewer / editor
