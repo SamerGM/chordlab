@@ -81,7 +81,8 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
     const h = setTimeout(refresh, 4000)
     return () => clearTimeout(h)
   }, [a, refresh])
-  useEffect(() => { if (a && !songView) setPicker(true) }, [a?.id])
+  // a new song asks which view to use; when it opens for the chords check, it asks right after the check
+  useEffect(() => { if (a && !songView && !check) setPicker(true) }, [a?.id])
 
   // ----- audio -----
   const [fullParts, setFullParts] = useState(false)
@@ -432,7 +433,7 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
       </div></div>
 
       {askVid && <ConfirmVideo onYes={() => { setShowVideo(true); setAskVid(false) }} onNo={() => setAskVid(false)} />}
-      {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} onEditChords={startEdit} />}
+      {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => { setLyOv(''); if (check && !songView) setPicker(true) }} onChanged={refresh} onEditChords={startEdit} />}
       {lyOv === 'full' && <LyricsFull a={a} time={time} seek={seek} playing={playing} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} />}
       {sheet === 'menu' && <div className="n-scrim" style={{ background: 'transparent' }} onClick={() => setSheet('')}>
         <div className="n-menu" onClick={(e) => e.stopPropagation()}>
@@ -565,7 +566,7 @@ function EditChord({ was, where, initial, candidates, count, flats, onHear, onCl
 
 function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: boolean; onPick: (v: SongView, remember: boolean) => void }) {
   const [sel, setSel] = useState<SongView>(cur)
-  const [remember, setRemember] = useState(true)
+  const [remember, setRemember] = useState(false)
   const chip = (c: string, now = false) => <i className={ccClass(c)} style={{ ...ccStyle(c), background: 'hsl(var(--h) var(--s) 45% / .22)', color: 'hsl(var(--h) var(--s) 74%)', outline: now ? '1.5px solid #FFB547' : undefined }}>{c}</i>
   const mini: Record<SongView, React.ReactNode> = {
     bars: <div className="n-mini-bars" style={{ gridTemplateColumns: '1fr 1fr' }}>{chip('Bm')}{chip('G')}{chip('D', true)}{chip('A')}</div>,
@@ -576,14 +577,13 @@ function ViewPicker({ cur, hasLyrics, onPick }: { cur: SongView; hasLyrics: bool
   }
   const group = (title: string, ids: SongView[]) => <div className="n-group"><b>{t(title)}</b><div className="n-vpick">{ids.map((v) => { const o = VIEWS.find((x) => x.id === v)!; return (
     <button key={v} className={'n-vopt' + (sel === v ? ' on' : '')} onClick={() => setSel(v)}><div className="mini">{mini[v]}</div><b>{t(o.name)}</b><span>{t(o.desc)}</span></button>) })}</div></div>
-  return <div className="n-onb" style={{ maxWidth: 620 }}>
+  return <div className="n-onb n-vpage" style={{ maxWidth: 620 }}>
     <h1 style={{ marginTop: 4 }}>{t('How do you want to see this song?')}</h1>
     <p className="sub">{t('You can switch any time from the View button.')}{!hasLyrics && ' ' + t('Lyrics for this song are not ready yet.')}</p>
     {group('Chords only', ['bars', 'beatgrid'])}
     {group('Chords on lyrics', ['sheet', 'focus'])}
     {group('Chord diagrams', ['diagrams'])}
-    <label className="n-toggle"><span className="n-grow">{t('Remember for every song')}</span><button className={'n-switch' + (remember ? ' on' : '')} onClick={() => setRemember(!remember)} /></label>
-    <div className="foot"><button className="primary n-btn block" onClick={() => onPick(sel, remember)}>{t('Show the song')}</button></div>
+    <div className="foot"><label className="n-toggle"><span className="n-grow">{t('Remember for every song')}<div className="n-small n-muted">{t('Off: you choose for each new song')}</div></span><button className={'n-switch' + (remember ? ' on' : '')} onClick={() => setRemember(!remember)} /></label><button className="primary n-btn block" onClick={() => onPick(sel, remember)}>{t('Show the song')}</button></div>
   </div>
 }
 

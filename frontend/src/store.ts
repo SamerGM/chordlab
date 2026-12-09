@@ -55,12 +55,17 @@ export interface Settings {
 
 const KEY = 'chordlab.settings'
 function load(): Partial<Settings> {
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}') } catch { return {} }
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || '{}')
+    // v2: ask which view for every new song (an older "remember" choice no longer skips it)
+    if (!v.askView2) { v.rememberView = false; v.askView2 = true }
+    return v
+  } catch { return {} }
 }
 
 export const useSettings = create<Settings>((set, get) => ({
   token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440, engine: 'auto', deviceLyrics: true, lyricsLanguage: 'auto',
-  onboarded: false, role: 'musician', songView: '', rememberView: true, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {},
+  onboarded: false, role: 'musician', songView: '', rememberView: false, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {},
   ...load(),
   set: (p) => {
     set(p)

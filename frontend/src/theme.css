@@ -882,3 +882,6 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .ly-move { display: flex; gap: 10px; }
 .ly-move button { flex: 1; min-width: 0; justify-content: space-between; gap: 8px; height: 50px; border-radius: 14px; font-size: 15px; font-weight: 600; padding: 0 14px; }
 .ly-move .ar { font-size: 20px; color: var(--accent); flex: none; }
+.n-vpage { min-height: 0; }
+.n-vpage .foot { position: sticky; bottom: var(--nav-h); z-index: 5; background: var(--bg, #0D1220); margin: 0 -22px; padding: 10px 22px 12px; border-top: 1px solid var(--line); }
+.n-vpage .foot .n-toggle { padding: 4px 0; }
