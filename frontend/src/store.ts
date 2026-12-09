@@ -47,6 +47,10 @@ export interface Settings {
   /** Play tab: last chosen sound per instrument, and whether to skip the sound step */
   playSound: Record<string, string>
   playAlways: Record<string, boolean>
+  /** chord shapes: easiest first, or the alternative (barre / 1st inversion / nearest root) */
+  shapeStyle: 'easy' | 'alt'
+  /** v2 setup done (song view etc. asked once, also for existing users) */
+  setup2: boolean
   arLyrics: ArLyrics
   enLyrics: EnLyrics
   lyricsOn: boolean
@@ -68,7 +72,7 @@ function load(): Partial<Settings> {
 
 export const useSettings = create<Settings>((set, get) => ({
   token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440, engine: 'auto', deviceLyrics: true, lyricsLanguage: 'auto',
-  onboarded: false, role: 'musician', songView: '', rememberView: false, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {}, playSound: {}, playAlways: {},
+  onboarded: false, role: 'musician', songView: '', rememberView: false, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {}, playSound: {}, playAlways: {}, shapeStyle: 'easy', setup2: false,
   ...load(),
   set: (p) => {
     set(p)

@@ -123,7 +123,7 @@ export function BarsView({ a, segs, time, tl, nm, shown, onSeek, onEdit, editing
         const beatIn = now ? b.beats.filter((x) => x <= time + 0.02).length : 0
         const ly = words.filter((w) => w.start >= b.start - 0.05 && w.start < end - 0.05).map((w) => w.word).join(' ')
         return [
-          sec ? <div key={'s' + bi} className="n-section-label" style={{ gridColumn: '1 / -1' }}>{sectionName(sec.name)}</div> : null,
+          sec ? <div key={'s' + bi} className="n-section-label" data-sec={sec.start} style={{ gridColumn: '1 / -1' }}>{sectionName(sec.name)}</div> : null,
           <div key={bi} className={'b2' + (now ? ' now' : past ? ' past' : '')} onClick={() => onSeek(b.start)}>
             <div className="top"><span>{bi + 1}</span>{now ? <CountRing tl={tl} size={22} /> : bi === curBar + 1 ? <span>{t('next')}</span> : null}</div>
             <div className="chs">{labs.slice(0, 3).map((x, k) => (
@@ -162,7 +162,7 @@ export function BeatGrid({ a, segs, time, nm, shown, onSeek, onEdit, editing, wo
         const sung = ly.filter((w) => w.start <= time).length
         return (
           <div key={ri}>
-            {sec && <div className="n-section-label" style={{ textAlign: rtl ? 'right' : 'left' }}>{sectionName(sec.name)}</div>}
+            {sec && <div className="n-section-label" data-sec={sec.start} style={{ textAlign: rtl ? 'right' : 'left' }}>{sectionName(sec.name)}</div>}
             <div className="row" dir={rtl ? 'rtl' : 'ltr'}>
               {row.map((b, k) => (
                 <div key={k} className="m" style={{ flex: 1 }}>

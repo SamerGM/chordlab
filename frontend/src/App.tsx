@@ -101,6 +101,7 @@ function AppInner() {
   }, [])
   if (splash) return <Splash onDone={() => { splashShown = true; setSplash(false) }} />
   if (!s.onboarded) return <Onboarding />
+  if (!s.setup2) return <Onboarding only="view" />
   const route = hash.replace(/^#/, '')
   const [, pageRaw, argRaw] = route.split('/')
   const page = (pageRaw || '').split('?')[0]

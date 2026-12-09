@@ -167,7 +167,7 @@ export function useVariants(label: string, inst: ShapeInst, capo = 0): Variant[]
 /** Which shape the user picked for this chord (remembered across songs and screens). */
 export function useShapePick(label: string, inst: ShapeInst): [number, (i: number) => void] {
   const key = `${inst}:${label}`
-  const pick = useSettings((s) => (s.shapePick || {})[key] ?? 0)
+  const pick = useSettings((s) => (s.shapePick || {})[key] ?? (s.shapeStyle === 'alt' ? 1 : 0))
   const set = useSettings((s) => s.set)
   return [pick, (i: number) => set({ shapePick: { ...(useSettings.getState().shapePick || {}), [key]: i } })]
 }

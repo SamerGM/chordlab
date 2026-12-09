@@ -69,7 +69,7 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
   const [skipCheck, setSkipCheck] = useState(() => localStorage.getItem('chordlab.skipCheck.' + id) === '1')
   const player = useRef<Player | null>(null)
   const flats = useFlats(a?.flats ?? false)
-  const songView: SongView | '' = st.songViews[id] || (st.rememberView ? st.songView : '')
+  const songView: SongView | '' = st.songViews[id] || st.songView || ''
 
   useEffect(() => { document.body.classList.toggle('n-hidenav', playing); return () => document.body.classList.remove('n-hidenav') }, [playing])
   const refresh = useCallback(() => getAnalysis(id).then(setA).catch((e) => setErr(e.message)), [id])
@@ -82,7 +82,6 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
     return () => clearTimeout(h)
   }, [a, refresh])
   // a new song asks which view to use; when it opens for the chords check, it asks right after the check
-  useEffect(() => { if (a && !songView && !check) setPicker(true) }, [a?.id])
 
   // ----- audio -----
   const [fullParts, setFullParts] = useState(false)
@@ -155,6 +154,9 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
   const words = useMemo(() => (a?.lyrics?.lines || []).flatMap((l) => l.words.map((w) => ({ start: w.start, word: w.word }))), [a?.lyrics])
   const arabicSong = useMemo(() => isArabic((a?.lyrics?.lines || []).slice(0, 4).map((l) => l.text).join(' ')), [a?.lyrics])
   const [click, setClick] = useState(false)
+  const [soundOn, setSoundOn] = useState(true)
+  const [vidOpen, setVidOpen] = useState(true)
+  useEffect(() => { if (player.current) player.current.volume = soundOn ? 1 : 0 }, [soundOn, loading])
   useEffect(() => { if (player.current) { player.current.metronome = click; player.current.countInBars = click ? 1 : 0 } }, [click, loading])
   useEffect(() => { if (a?.id) st.set({ opened: { ...useSettings.getState().opened, [a.id]: Date.now() } }) }, [a?.id])
   const helper = (text: string) => {
@@ -230,7 +232,7 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
   if (!a) return <div className="n-page n-muted">{t('Loading…')}</div>
   if (a.song.state !== 'ready' && !a.chords.length) { location.replace(`#/getting/${id}`); return null }
   if (picker) return <ViewPicker cur={songView || 'bars'} hasLyrics={!!a.lyrics?.lines.length} onPick={(v, remember) => {
-    st.set(remember ? { songView: v, rememberView: true, songViews: { ...st.songViews, [id]: v } } : { rememberView: false, songViews: { ...st.songViews, [id]: v } })
+    st.set(remember ? { songView: v, songViews: { ...st.songViews, [id]: v } } : { songViews: { ...st.songViews, [id]: v } })
     setPicker(false)
   }} />
 
@@ -281,7 +283,7 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
   const sheetView = !lines.length || !st.lyricsOn ? <>{!lines.length && noLyrics}{barsView}</> : <div className="n-sheet"><button className="n-chipbtn ly-expand" onClick={() => setLyOv('full')}>⤢ {t('Lyrics full screen')}</button>{lines.map((ln, k) => {
     const sec = !ln.inst ? sectionAt(ln.start) : undefined
     const prevSec = k > 0 ? sectionAt(lines[k - 1].start) : undefined
-    return <div key={k}>{sec && sec !== prevSec && <div className="n-section-label">{sectionName(sec.name)}</div>}{lineWithHelp(ln, k)}</div>
+    return <div key={k}>{sec && sec !== prevSec && <div className="n-section-label" data-sec={sec.start}>{sectionName(sec.name)}</div>}{lineWithHelp(ln, k)}</div>
   })}</div>
 
   const beatsInBar = a.beats?.beats_per_bar || 4
@@ -362,14 +364,12 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
         <button onClick={() => { setEdit(null); setUndo([]) }}>{t('Cancel')}</button>
         <button className="primary" onClick={save} disabled={saving || !undo.length}>{saving ? t('Saving…') : t('Done')}</button></div>
         : <div className="n-switches">
-          <div className="n-seg">{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => setInst(i)}>{t(INST_NAME[i])}{st.instrument === i && <I.star style={{ width: 11, height: 11, marginInlineStart: 3 }} />}</button>)}</div>
-          <div className="n-seg">{LEVELS.map((l) => <button key={l.id} title={t(l.name)} aria-label={t(l.name)} className={level === l.id ? 'on acc' : ''} onClick={() => setLevel(l.id)}><Stars n={l.stars} size={9} on={level === l.id ? '#FFB547' : '#8A94AD'} /></button>)}</div>
+          <div className="n-seg">{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => setInst(i)}>{t(INST_NAME[i])}</button>)}</div>
           {capo > 0 && <span className="n-badge acc">{t('Capo')} {capo}</span>}
         </div>}
       {edit && <p className="n-small n-muted" style={{ margin: '-4px 2px 10px' }}>{t('Tap a chord to change it. In the chord sheet, long-press a word to add a chord.')}</p>}
 
       {err && <div className="n-err" onClick={() => setErr('')}>{err}</div>}
-      {showVideo && (a.video || a.youtube_id) && tab === 'chords' && <div style={{ marginBottom: 10 }}><VideoPanel a={a} player={player.current} segs={segs} view={shown} time={time} flats={flats} speed={speed} /></div>}
 
       {!edit && !skipCheck && !!a.lyrics?.lines.length && a.lyrics_meta && !a.lyrics_meta.confirmed && <div className="ly-banner">
         <I.sheet style={{ width: 18 }} /><span className="n-grow"><b>{t('Lyrics ready')}</b> · {t('check the words and chords')}</span>
@@ -380,7 +380,7 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
         {(['chords', 'sheet', ...(showParts ? ['stems'] : [])] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Parts')}</button>)}
       </nav>
 
-      {tab === 'chords' && (view === 'bars' ? barsView : view === 'beatgrid' ? beatgridView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}
+      {tab === 'chords' && <div onClick={(e) => { const el = (e.target as HTMLElement).closest('[data-sec]') as HTMLElement | null; if (!el || edit) return; const sec = (a.sections || []).find((x) => Math.abs(x.start - +el.dataset.sec!) < 0.01); if (sec) { setLoop({ start: sec.start, end: sec.end, name: sectionName(sec.name) }); seek(sec.start) } }}>{(view === 'bars' ? barsView : view === 'beatgrid' ? beatgridView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}</div>}
       {tab === 'sheet' && <>
         <div className="n-seg" style={{ marginBottom: 10 }}>
           <button className={sheetKind === 'shapes' ? 'on acc' : ''} onClick={() => setSheetKind('shapes')}>{t('Chord shapes')}</button>
@@ -402,23 +402,28 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
       {/* pinned chord diagrams + player */}
       <div className="n-dock"><div className="inner">
         {tab === 'chords' && view === 'sheet' && st.diagramStrip && <div className="n-nnpanel">
-          <div className="card now" onClick={() => openShape(nowLabel)}><div><span className="lbl">{t('NOW')} · <bdi style={{ color: chordColor(shown(nowLabel)) }}>{nm(nowLabel)}</bdi></span><div className="n-row" style={{ gap: 6 }}><Dia chord={shown(nowLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 64 : 50} /><CountRing tl={tl} size={26} /></div></div></div>
-          <div className="card nx" onClick={() => tl.nextLabel && openShape(tl.nextLabel)}><div><span className="lbl">{t('NEXT')} · <bdi style={{ color: tl.nextLabel ? chordColor(shown(tl.nextLabel)) : undefined }}>{tl.nextLabel ? nm(tl.nextLabel) : '–'}</bdi></span>{tl.nextLabel && <Dia chord={shown(tl.nextLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 52 : 40} />}</div></div>
+          <div className="card now" onClick={() => openShape(nowLabel)}><div><span className="lbl">{t('NOW')} · <bdi style={{ color: chordColor(shown(nowLabel)) }}>{nm(nowLabel)}</bdi></span><div className="n-row" style={{ gap: 6 }}><Dia chord={shown(nowLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 88 : 72} /><CountRing tl={tl} size={26} /></div></div></div>
+          <div className="card nx" onClick={() => tl.nextLabel && openShape(tl.nextLabel)}><div><span className="lbl">{t('NEXT')} · <bdi style={{ color: tl.nextLabel ? chordColor(shown(tl.nextLabel)) : undefined }}>{tl.nextLabel ? nm(tl.nextLabel) : '–'}</bdi></span>{tl.nextLabel && <Dia chord={shown(tl.nextLabel)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 72 : 58} />}</div></div>
         </div>}
         {st.diagramStrip && view !== 'diagrams' && !(tab === 'chords' && view === 'sheet') && unique.length > 0 && <div className="n-strip">
           {unique.map((l) => <div key={l} className={'n-stripd' + (l === nowLabel ? ' now' : l === nextLabel ? ' next' : '')} onClick={() => openShape(l)}>
             <span className="n-small" style={{ fontWeight: 800, color: chordColor(shown(l)) }}><bdi>{nm(l)}</bdi></span><Dia chord={shown(l)} inst={inst} capo={capo} flats={flats} size={inst === 'piano' ? 52 : 44} /></div>)}
           <button className="hide" onClick={() => st.set({ diagramStrip: false })}>{t('Hide')} ▾</button>
         </div>}
+        {loop && <div className="n-loopbar"><I.loop /><span className="n-grow">{t('Looping')}: <b>{loop.name}</b></span><button onClick={() => setLoop(null)} aria-label={t('Stop looping')}><I.close /></button></div>}
+        {showVideo && (a.video || a.youtube_id) && <div className={'n-vidbox' + (vidOpen ? '' : ' shut')}>
+          <button className="n-vidbar" onClick={() => setVidOpen(!vidOpen)}><I.youtube /><span className="n-grow">{t('Video')}</span><span className="n-small n-muted">{vidOpen ? t('Collapse') + ' ▾' : t('Expand') + ' ▴'}</span></button>
+          {vidOpen && <VideoPanel a={a} player={player.current} segs={segs} view={shown} time={time} flats={flats} speed={speed} />}
+        </div>}
         <div className="n-player">
+          <button className="skip" onClick={() => seek(Math.max(0, time - 5))} aria-label={t('Back 5 seconds')}>−5</button>
           <button className="playbtn" onClick={toggle} disabled={loading > 0 || !a.audio}>{loading > 0 ? `${Math.round(loading * 100)}%` : playing ? <I.pausef /> : <I.playf />}</button>
-          <div className="cur"><C l={nowLabel} onClick={() => openShape(nowLabel)} /></div>
+          <button className="skip" onClick={() => seek(Math.min(dur, time + 5))} aria-label={t('Forward 5 seconds')}>+5</button>
           <div className="n-seek"><input type="range" min={0} max={dur || 1} step={0.1} value={time} onChange={(e) => seek(+e.target.value)} />
-            <div className="tm"><span>{fmtTime(time)}</span><span>{loop ? `⟲ ${loop.name}` : tl.nextLabel ? `→ ${nm(tl.nextLabel)} ${t('in')} ${st.countdown === 'seconds' ? tl.secsLeft.toFixed(1) + 's' : tl.left}` : ''}</span><span>{fmtTime(dur)}</span></div></div>
+            <div className="tm"><span>{fmtTime(time)}</span><span>{tl.nextLabel ? `→ ${nm(tl.nextLabel)} ${t('in')} ${st.countdown === 'seconds' ? tl.secsLeft.toFixed(1) + 's' : tl.left}` : ''}</span><span>{fmtTime(dur)}</span></div></div>
         </div>
         <div className="n-ctrls">
-          <button className={transpose ? 'on' : ''} onClick={() => setSheet('keytempo')}><I.key />{t('Key')}</button>
-          <button className={speed !== 1 ? 'on' : ''} onClick={() => setSheet('keytempo')}><I.tempo />{t('Tempo')}</button>
+          {(a.video || a.youtube_id) && <button className={showVideo ? 'on' : ''} onClick={() => { if (showVideo) setShowVideo(false); else setAskVid(true) }}><I.youtube />{t('Video')}</button>}
           <button className={loop ? 'on' : ''} onClick={() => {
             if (loop) return setLoop(null)
             const sec = sectionAt(time)
@@ -427,13 +432,14 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
             setLoop({ start: bars[b0]?.start ?? 0, end: b1?.start ?? dur, name: t('4 bars') })
           }}><I.loop />{t('Loop')}</button>
           <button className={click ? 'on' : ''} onClick={() => setClick(!click)}><I.metronome />{t('Click')}</button>
+          <button className={!soundOn ? 'on' : ''} onClick={() => setSoundOn(!soundOn)}><I.hear />{soundOn ? t('Sound') : t('Muted')}</button>
           {showParts && <button className={tab === 'stems' ? 'on' : ''} onClick={() => setTab(tab === 'stems' ? 'chords' : 'stems')}><I.mix />{t('Mix')}</button>}
           {!st.diagramStrip && view !== 'diagrams' && <button onClick={() => st.set({ diagramStrip: true })}><I.grid />{t('Diagrams')}</button>}
         </div>
       </div></div>
 
       {askVid && <ConfirmVideo onYes={() => { setShowVideo(true); setAskVid(false) }} onNo={() => setAskVid(false)} />}
-      {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => { setLyOv(''); if (check && !songView) setPicker(true) }} onChanged={refresh} onEditChords={startEdit} />}
+      {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} onEditChords={startEdit} />}
       {lyOv === 'full' && <LyricsFull a={a} time={time} seek={seek} playing={playing} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} />}
       {sheet === 'menu' && <div className="n-scrim" style={{ background: 'transparent' }} onClick={() => setSheet('')}>
         <div className="n-menu" onClick={(e) => e.stopPropagation()}>
@@ -459,6 +465,8 @@ export default function Song2({ id, autoplay, check = false }: { id: string; aut
         <div className="n-chordrow" style={{ margin: '10px 0' }}>{unique.slice(0, 8).map((l) => <C key={l} l={l} cls="sm" />)}</div>
         {inst === 'guitar' && transpose > 0 && transpose <= 7 && capo !== transpose && <button className="n-btn block" onClick={() => setCapo(transpose)}>{t('Use capo {n} instead (same shapes)', { n: transpose })}</button>}
         {capo > 0 && <button className="n-btn block ghost" onClick={() => setCapo(0)}>{t('Remove capo')} {capo}</button>}
+        <div className="n-small n-muted" style={{ margin: '18px 0 6px' }}>{t('CHORD LEVEL')}</div>
+        <div className="n-levels">{LEVELS.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} onClick={() => setLevel(l.id)}><Stars n={l.stars} size={10} on={level === l.id ? '#FFB547' : '#8A94AD'} /><b>{t(l.name)}</b></button>)}</div>
         <div className="n-small n-muted" style={{ margin: '18px 0 6px' }}>{t('TEMPO')}</div>
         <div className="n-stepper">
           <button onClick={() => setSpeed(Math.max(0.25, +(speed - 0.05).toFixed(2)))}>−</button>
