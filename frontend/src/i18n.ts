@@ -6,7 +6,7 @@ export type Lang = 'en' | 'ar'
 
 const AR: Record<string, string> = {
   // navigation
-  Library: 'المكتبة', Sheets: 'الأوراق', Live: 'مباشر', Tuner: 'الدوزان', Trainer: 'التدريب', Setlists: 'القوائم', Settings: 'الإعدادات',
+  Library: 'المكتبة', Sheets: 'الأوراق', Live: 'مباشر', Tuner: 'الدوزان', Trainer: 'التدريب', Setlists: 'القوائم', Settings: 'الإعدادات', 'Press back again to close': 'اضغط رجوع مرة أخرى للإغلاق',
   ChordLab: 'ChordLab',
   // library
   'Paste a YouTube, SoundCloud, Google Drive or Dropbox link…': 'الصق رابط يوتيوب أو ساوند كلاود أو Google Drive أو Dropbox…',

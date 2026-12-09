@@ -218,8 +218,8 @@ button.on { background: #2A2312; border-color: var(--accent); color: var(--accen
 .n-allshapes > div { background: var(--panel); border-radius: 14px; display: flex; justify-content: center; padding: 8px 2px; }
 
 /* pinned diagram strip + player */
-.n-dock { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; background: rgba(13,18,32,.97); backdrop-filter: blur(14px); border-top: 1px solid var(--line);
-  padding: 0 12px calc(8px + var(--safe-b)); }
+.n-dock { position: fixed; z-index: 30; left: 0; right: 0; bottom: var(--nav-h); background: rgba(13,18,32,.97); backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+  padding: 0 12px 8px; }
 .n-dock .inner { max-width: 900px; margin: 0 auto; }
 .n-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 6px; align-items: center; scrollbar-width: none; }
 .n-strip::-webkit-scrollbar { display: none; }
@@ -728,3 +728,11 @@ button.n-mbpm { justify-content: center; }
 .ex-cheatrow { display: flex; align-items: center; gap: 14px; padding: 6px 0; border-bottom: 1px solid #eee; }
 .ex-cheatrow > b { width: 70px; font-size: 20px; flex: none; }
 .ex-vn { font-size: 10px; color: #666; }
+
+/* bottom bar on every page */
+:root { --nav-h: calc(62px + var(--safe-b)); }
+.n-main { padding-bottom: calc(var(--nav-h) + 12px); }
+.bubble { bottom: calc(var(--nav-h) + 12px) !important; }
+.picker { bottom: calc(var(--nav-h) + 10px) !important; z-index: 45; }
+@media print { .n-nav { display: none !important; } }
+.n-exithint { position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 16px); background: #2A2F40; color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 14px; box-shadow: 0 6px 20px #0008; white-space: nowrap; }

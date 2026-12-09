@@ -78,6 +78,26 @@ function AppInner() {
       }
     })
   }, [])
+  const [exitHint, setExitHint] = useState(false)
+  useEffect(() => {
+    // Android back button / edge swipe: close an open pop-up, otherwise go to Home; on Home, press twice to close the app
+    if (!isNative()) return
+    let last = 0, handle: { remove: () => void } | undefined, gone = false
+    import('@capacitor/app').then(({ App }) => App.addListener('backButton', () => {
+      const ev = new CustomEvent('chordlab:back', { cancelable: true })
+      if (!window.dispatchEvent(ev)) return
+      const scrims = document.querySelectorAll<HTMLElement>('.n-scrim')
+      if (scrims.length) { scrims[scrims.length - 1].click(); return }
+      const ovs = document.querySelectorAll<HTMLElement>('.ly-ov .ly-head > button:first-child')
+      if (ovs.length) { ovs[ovs.length - 1].click(); return }
+      const page = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]
+      if (page) { location.hash = '#/'; return }
+      const now = Date.now()
+      if (now - last < 2000) { App.exitApp(); return }
+      last = now; setExitHint(true); setTimeout(() => setExitHint(false), 2000)
+    })).then((h) => { if (gone) h.remove(); else handle = h })
+    return () => { gone = true; handle?.remove() }
+  }, [])
   if (splash) return <Splash onDone={() => { splashShown = true; setSplash(false) }} />
   if (!s.onboarded) return <Onboarding />
   const route = hash.replace(/^#/, '')
@@ -85,8 +105,9 @@ function AppInner() {
   const page = (pageRaw || '').split('?')[0]
   const arg = argRaw?.split('?')[0]
   const query = new URLSearchParams(route.split('?')[1] || '')
-  const navOn = (h: string) => h === '#/' ? page === '' : page === h.slice(2)
-  const noNav = page === 'song' || page === 'classic' || page === 'export'
+  const SECTION: Record<string, string> = { '': '', find: '', getting: '', live: 'live', sing: 'live', library: 'library', song: 'library', classic: 'library', export: 'library', sheets: 'library', sheet: 'library', setlists: 'library', oldlibrary: 'library', play: 'play' }
+  const section = page in SECTION ? SECTION[page] : page === 'settings' ? '' : 'tools'
+  const navOn = (h: string) => section === h.slice(2)
   const arg2 = route.split('?')[0].split('/')[3]
   const needServer = isNative() && !onDevice() && !s.server && ['', 'find', 'library', 'getting'].includes(page)
   return (
@@ -95,7 +116,8 @@ function AppInner() {
       {shareMsg && <div className="ly-banner" style={{ position: 'fixed', top: 8, left: 8, right: 8, zIndex: 80 }}>{shareMsg}</div>}
       {needServer && <div className="banner">{t("Set your ChordLab server address in")} <a href="#/settings">{t("Settings")}</a> {t("to analyse songs. Chord sheets, tuner, trainer and live chords work offline.")}</div>}
       {authErr && page !== 'settings' && <div className="banner">{t("This server needs an access token —")} <a href="#/settings">{t("enter it in Settings")}</a>.</div>}
-      <main className={'n-main' + (noNav ? ' no-nav' : '')}>
+      {exitHint && <div className="n-exithint">{t("Press back again to close")}</div>}
+      <main className="n-main">
         {page === '' && <HomePage />}
         {page === 'find' && <FindPage link={query.get('link') || undefined} />}
         {page === 'getting' && arg && <GettingPage key={arg} id={arg} />}
@@ -118,7 +140,7 @@ function AppInner() {
         {page === 'oldlibrary' && <div className="app"><Library go={go} /></div>}
         {page === 'settings' && <SettingsPage health={health} />}
       </main>
-      {!noNav && <nav className="n-nav">{NAV.map(([h, n, ic]) => { const Ic = I[ic] as any; return <a key={h} href={h} className={navOn(h) ? 'on' : ''}><Ic />{t(n)}</a> })}</nav>}
+      {<nav className="n-nav">{NAV.map(([h, n, ic]) => { const Ic = I[ic] as any; return <a key={h} href={h} className={navOn(h) ? 'on' : ''}><Ic />{t(n)}</a> })}</nav>}
     </div>
   )
 }
