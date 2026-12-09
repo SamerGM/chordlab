@@ -31,7 +31,9 @@ async function linkInfo(u: string): Promise<Partial<SearchHit>> {
   const r = await httpGet(api)
   if (r.status !== 200) return {}
   const j = JSON.parse(r.body)
-  return { title: j.title || '', channel: j.author_name || '', thumbnail: sc ? (j.thumbnail_url || null) : undefined }
+  let title: string = j.title || ''
+  if (sc && j.author_name && title.endsWith(' by ' + j.author_name)) title = title.slice(0, -(' by ' + j.author_name).length)
+  return { title, channel: j.author_name || '', thumbnail: sc ? (j.thumbnail_url || null) : undefined }
 }
 
 export function FindPage({ link }: { link?: string } = {}) {
