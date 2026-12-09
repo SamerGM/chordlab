@@ -21,7 +21,8 @@ const siteUrl = (s: typeof SITES[number], q: string) =>
 
 /** Lyrics text → clean sections: Verse 1, Chorus, Verse 2… (uses headings like [Chorus] / القرار,
  *  blank lines between stanzas, and repeated stanzas = chorus). */
-export interface LySection { name: string; lines: string[]; repeat?: boolean }
+export type SecKind = 'verse' | 'chorus' | 'bridge' | 'other'
+export interface LySection { name: string; lines: string[]; repeat?: boolean; kind: SecKind }
 const HEAD = /^\s*(?:\[(.+?)\]|\{(?:c|comment):\s*(.+?)\}|((?:verse|chorus|refrain|bridge|pre-?chorus|intro|outro|tag|ending|القرار|قرار|المقطع|مقطع|العدد|عدد|الكورال|كورال|الختام|المدخل)(?=$|[\s:：\d(-])[^\n]{0,14}?))\s*[:：]?\s*$/i
 function kind(h: string): 'chorus' | 'verse' | 'bridge' | 'other' {
   if (/chorus|refrain|قرار|كورال/i.test(h)) return 'chorus'
@@ -61,9 +62,22 @@ export function splitSections(text: string, arabic: boolean, title = ''): LySect
     const k = b.head ? kind(b.head) : (count.get(norm(b))! > 1 ? 'chorus' : 'verse')
     const repeat = seen.has(norm(b)); seen.add(norm(b))
     const name = k === 'chorus' ? L.chorus : k === 'bridge' ? L.bridge : k === 'verse' ? `${L.verse} ${++v}` : b.head!
-    return { name, lines: b.lines, repeat }
+    return { name, lines: b.lines, repeat, kind: k }
   })
 }
+
+/** Re-number after an edit: Verse 1, 2… and mark repeated sections. */
+export function renumber(secs: LySection[], arabic: boolean): LySection[] {
+  const L = arabic ? { verse: 'المقطع', chorus: 'القرار', bridge: 'الجسر' } : { verse: 'Verse', chorus: 'Chorus', bridge: 'Bridge' }
+  const seen = new Set<string>(); let v = 0
+  return secs.map((x) => {
+    const key = x.lines.join(' ').replace(/\s+/g, '')
+    const repeat = seen.has(key); seen.add(key)
+    const name = x.kind === 'chorus' ? L.chorus : x.kind === 'bridge' ? L.bridge : x.kind === 'verse' ? `${L.verse} ${++v}` : x.name
+    return { ...x, name, repeat }
+  })
+}
+export const sectionsText = (secs: LySection[]) => secs.map((x) => `[${x.name}]\n${x.lines.join('\n')}`).join('\n\n')
 
 const SkipIcon = () => <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M10 12h28a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H22l-8 7v-7h-4a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="none" stroke="#FFB547" strokeWidth="3" strokeLinejoin="round" /><path d="M14 20h20M14 26h12" stroke="#FFB547" strokeWidth="3" strokeLinecap="round" /><path d="M8 40 40 8" stroke="#1E1A12" strokeWidth="7" strokeLinecap="round" /><path d="M8 40 40 8" stroke="#FF6B6B" strokeWidth="3" strokeLinecap="round" /></svg>
 
@@ -73,6 +87,10 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
   const [finished, setFinished] = useState(false)
   const [pick, setPick] = useState(0)
   const [open, setOpen] = useState(false)
+  const [edits, setEdits] = useState<Record<number, LySection[]>>({})
+  const [editK, setEditK] = useState<number | null>(null)
+  const [draft, setDraft] = useState('')
+  const [draftKind, setDraftKind] = useState<SecKind>('verse')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [add, setAdd] = useState<string | null>(null)
@@ -99,7 +117,8 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
     try {
       const meta = a.lyrics_meta
       const same = meta && meta.source === c.source && (!c.url || meta.url === c.url)
-      if (!same) {
+      if (edits[pick]) await api(`/api/songs/${id}/lyrics`, { method: 'PUT', body: JSON.stringify({ text: sectionsText(edits[pick]), source: c.source === 'ai' ? 'paste' : c.source, url: c.url }) })
+      else if (!same) {
         if (c.source === 'ai') await api(`/api/songs/${id}/lyrics/restore`, { method: 'POST' }).catch(() => {})
         else await api(`/api/songs/${id}/lyrics`, { method: 'PUT', body: JSON.stringify({ text: c.text, source: c.source, url: c.url }) })
       }
@@ -126,7 +145,19 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
   const others = cands.map((c, i) => ({ c, i })).filter(({ i }) => i !== pick)
   const rtl = a ? isArabicSong(a) : false
   const none = finished && !cands.length
-  const secs = best ? splitSections(best.text, rtl, a?.song.title || '') : []
+  const secs = !best ? [] : edits[pick] || splitSections(best.text, rtl, a?.song.title || '')
+  const startEdit = (k: number) => { setEditK(k); setDraft(secs[k].lines.join('\n')); setDraftKind(secs[k].kind === 'other' ? 'verse' : secs[k].kind) }
+  const saveEdit = () => {
+    if (editK === null) return
+    const old = secs[editK]
+    const oldKey = old.lines.join('\n')
+    const lines = draft.split('\n').map((l) => l.trim()).filter(Boolean)
+    // a chorus edited once is changed everywhere it repeats
+    const next = secs.map((x, k) => k === editK || (old.kind === 'chorus' && draftKind === 'chorus' && x.kind === 'chorus' && x.lines.join('\n') === oldKey) ? { ...x, lines, kind: draftKind } : x).filter((x) => x.lines.length)
+    setEdits({ ...edits, [pick]: renumber(next, rtl) }); setEditK(null)
+  }
+  const delSec = (k: number) => { setEdits({ ...edits, [pick]: renumber(secs.filter((_, j) => j !== k), rtl) }); setEditK(null) }
+  const KINDS: [SecKind, string][] = rtl ? [['verse', 'مقطع'], ['chorus', 'قرار'], ['bridge', 'جسر']] : [['verse', 'Verse'], ['chorus', 'Chorus'], ['bridge', 'Bridge']]
 
   return (
     <div className="n-page cl-page">
@@ -145,14 +176,23 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
       {best && <div className="cl-best">
         <div className="cl-best-top">
           <span className="cl-tag acc">{pick === 0 ? t('Best match') : t('Your choice')}</span>
+          {edits[pick] && <span className="cl-tag ed">{t('Edited')}</span>}
           <span className="cl-tag">{t(SOURCE_NAME[best.source as SourceId] || best.source)}</span>
           {best.source !== 'ai' && <MatchBadge pct={matchPct(best)} />}
         </div>
-        <div className="cl-secs" dir={rtl ? 'rtl' : 'auto'}>{(open ? secs : secs.slice(0, 2)).map((sec, k) => <div key={k} className={'cl-sec' + (/قرار|chorus/i.test(sec.name) ? ' ch' : '')}>
-          <div className="cl-sec-name">{sec.name}{sec.repeat && <span> · {rtl ? 'تكرار' : t('repeat')}</span>}</div>
-          {sec.repeat && !open ? <div className="cl-sec-rep">{sec.lines[0]} …</div> : sec.lines.map((l, j) => <div key={j} className="cl-line">{l}</div>)}
-        </div>)}</div>
-        {secs.length > 2 && <button className="cl-more" onClick={() => setOpen(!open)}>{open ? t('Show less') : `${t('Show all')} · ${secs.length} ${t('sections')}`}</button>}
+        <div className="cl-boxes" dir={rtl ? 'rtl' : 'auto'}>{(open || editK !== null ? secs : secs.slice(0, 3)).map((sec, k) => editK === k
+          ? <div key={k} className="cl-box editing">
+            <div className="cl-kinds">{KINDS.map(([kk, n]) => <button key={kk} className={draftKind === kk ? 'on' : ''} onClick={() => setDraftKind(kk)}>{n}</button>)}</div>
+            <textarea className="cl-ta" dir="auto" autoFocus value={draft} rows={Math.max(3, draft.split('\n').length + 1)} onChange={(e) => setDraft(e.target.value)} />
+            {sec.kind === 'chorus' && sec.lines.length > 0 && secs.filter((x) => x.kind === 'chorus' && x.lines.join() === sec.lines.join()).length > 1 && <div className="n-small n-muted">{t('Changes every repeat of this chorus')}</div>}
+            <div className="cl-box-btns"><button className="n-btn ghost del" onClick={() => delSec(k)}><I.close style={{ width: 15 }} /> {t('Delete')}</button><span className="n-grow" /><button className="n-btn" onClick={() => setEditK(null)}>{t('Cancel')}</button><button className="primary n-btn" onClick={saveEdit}>{t('Save')}</button></div>
+          </div>
+          : <div key={k} className={'cl-box' + (sec.kind === 'chorus' ? ' ch' : '')}>
+            <div className="cl-box-head"><span className="cl-sec-name">{sec.name}{sec.repeat && <span> · {rtl ? 'تكرار' : t('repeat')}</span>}</span>
+              <button className="cl-edit" onClick={() => startEdit(k)} aria-label={t('Edit')}><I.edit /> {t('Edit')}</button></div>
+            {sec.repeat && !open ? <div className="cl-sec-rep">{sec.lines[0]} …</div> : sec.lines.map((l, j) => <div key={j} className="cl-line">{l}</div>)}
+          </div>)}</div>
+        {secs.length > 3 && editK === null && <button className="cl-more" onClick={() => setOpen(!open)}>{open ? t('Show less') : `${t('Show all')} · ${secs.length} ${t('sections')}`}</button>}
       </div>}
 
       {others.length > 0 && <><div className="n-h2">{t('Other sources found')}</div>
