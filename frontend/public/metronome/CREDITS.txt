@@ -1,3 +1,5 @@
 Metronome sounds
-- Wood block, claves, cowbell, agogo, slapstick: Versilian Community Sample Library (VCSL), CC0 1.0 public domain — https://github.com/sgossner/VCSL
-- Click: synthesized (scripts/make-metronome-sounds.py)
+- Dry wood, Round wood, Cowbell, Tambourine: Versilian Community Sample Library (VCSL), CC0 1.0 public domain - https://github.com/sgossner/VCSL
+- Wood: rendered from GeneralUser GS (see public/soundfont license)
+- Rim: synthesized
+Built by scripts/make-metronome-sounds.py
