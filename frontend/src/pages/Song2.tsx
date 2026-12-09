@@ -14,7 +14,7 @@ import { keyText, sectionName, t } from '../i18n'
 import { Level, LEVELS, SongView, useFlats, useSettings } from '../store'
 import { I, Inst, INST_NAME } from '../ui/icons'
 import { BarsView, BeatGrid, CountRing, Dia, DiagramQueue, NowBadge, chordColor, useTimeline } from '../components/Views2'
-import { franco, isArabic, Stars } from '../ui/bits'
+import { ConfirmVideo, franco, isArabic, Stars } from '../ui/bits'
 import { buildLines, changes, Line } from '../songModel'
 import { CheckSong, LyricsFull } from './LyricsCheck'
 import { ShapesChart, ShapeInst, ShapeView } from '../components/Shapes'
@@ -58,6 +58,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [undo, setUndo] = useState<Seg[][]>([])
   const [editing, setEditing] = useState<{ i: number; at?: number } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [askVid, setAskVid] = useState(false)
   const [showVideo, setShowVideo0] = useState(() => !!useSettings.getState().videoOn?.[id])
   const setShowVideo = (v: boolean) => { setShowVideo0(v); const s0 = useSettings.getState(); s0.set({ videoOn: { ...(s0.videoOn || {}), [id]: v } }) }
   const [picker, setPicker] = useState(false)
@@ -430,6 +431,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         </div>
       </div></div>
 
+      {askVid && <ConfirmVideo onYes={() => { setShowVideo(true); setAskVid(false) }} onNo={() => setAskVid(false)} />}
       {lyOv === 'check' && <CheckSong a={a} segs={segs} shown={shown} nm={nm} time={time} playing={playing} seek={seek} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} onEditChords={startEdit} />}
       {lyOv === 'full' && <LyricsFull a={a} time={time} seek={seek} playing={playing} toggle={toggle} onClose={() => setLyOv('')} onChanged={refresh} />}
       {sheet === 'menu' && <div className="n-scrim" style={{ background: 'transparent' }} onClick={() => setSheet('')}>
@@ -441,7 +443,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
           <button onClick={() => { setSheet(''); setLyOv('check') }}><I.check />{t('Check the song')}</button>
           {!!a.lyrics?.lines.length && <button onClick={() => { setSheet(''); setLyOv('full') }}><I.sheet />{t('Lyrics full screen')}</button>}
           <button onClick={() => { setSheet(''); startEdit() }}><I.edit />{t('Edit chords')}</button>
-          {(a.video || a.youtube_id) && <button onClick={() => { setShowVideo(!showVideo); setSheet('') }}><I.youtube />{showVideo ? t('Hide video') : t('Show video')}</button>}
+          {(a.video || a.youtube_id) && <button onClick={() => { setSheet(''); if (showVideo) setShowVideo(false); else setAskVid(true) }}><I.youtube />{showVideo ? t('Hide video') : t('Show video')}</button>}
           <button onClick={() => { setSheet(''); setPicker(true) }}><I.view />{t('Choose default view…')}</button>
         </div>
       </div>}

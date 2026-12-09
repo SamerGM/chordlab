@@ -796,3 +796,12 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .fd-srcs { flex-wrap: wrap; }
 .fd-srcs { flex-wrap: nowrap; gap: 6px; }
 .fd-srcs .fd-src { padding: 7px 10px; font-size: 12.5px; white-space: nowrap; }
+
+/* confirm pop-up (centered) */
+.n-scrim.n-confirm-wrap { align-items: center; padding: 20px; }
+.n-confirm { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px 20px 18px; text-align: center; animation: n-up .18s ease-out; }
+.n-confirm-ic { width: 60px; height: 60px; border-radius: 18px; background: #26121A; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; }
+.n-confirm h3 { margin: 0 0 8px; font-size: 19px; }
+.n-confirm p { margin: 0 0 18px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.n-confirm-btns { display: flex; gap: 10px; }
+.n-confirm-btns button { flex: 1; justify-content: center; height: 48px; border-radius: 14px; font-weight: 700; font-size: 15px; }

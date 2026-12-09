@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 // Small shared UI pieces for the v2 design: stars for chord level, countdown ring, Franco (Arabizi) conversion.
 
 export function Stars({ n, of = 4, size = 12, on = '#FFB547', off = '#2E3854' }: { n: number; of?: number; size?: number; on?: string; off?: string }) {
@@ -100,3 +101,13 @@ export function franco(text: string): string {
 }
 
 export const isArabic = (s: string) => /[؀-ۿ]/.test(s)
+
+/** Asks before turning the video on: it takes room at the top of the song screen. */
+export function ConfirmVideo({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+  return <div className="n-scrim n-confirm-wrap" onClick={onNo}><div className="n-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <div className="n-confirm-ic"><svg viewBox="0 0 28 20" width="34" height="24" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg></div>
+    <h3>{t('Show the video?')}</h3>
+    <p>{t('The video takes space at the top of the song screen, so the chords and buttons get smaller. It also needs internet.')}</p>
+    <div className="n-confirm-btns"><button onClick={onNo}>{t('Cancel')}</button><button className="primary" onClick={onYes}>{t('Show video')}</button></div>
+  </div></div>
+}
