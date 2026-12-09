@@ -781,3 +781,18 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .fd-sites.small .fd-logo { width: 30px; height: 22px; margin: 0; }
 .fd-sites.small .fd-site b { font-size: 15px; margin: 0; }
 .fd-sites.small .fd-site span { display: none; }
+
+/* Find results: picture + source on every card */
+.fd-res { align-items: center; }
+.fd-thumb { position: relative; flex: none; width: 120px; height: 68px; border-radius: 12px; background: #1A2234 center/cover no-repeat; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.fd-thumb.sq { background-size: contain; background-color: #2A1A10; }
+.fd-thumb .fd-ph { width: 40px; height: 28px; opacity: .9; }
+.fd-thumb .dur { position: absolute; right: 5px; bottom: 5px; background: rgba(0,0,0,.8); color: #fff; font-size: 11px; padding: 1px 5px; border-radius: 5px; }
+.fd-src-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.fd-src-line b { font-weight: 600; color: var(--text); flex: none; }
+.fd-mini { width: 18px; height: 13px; flex: none; }
+.fd-src { display: inline-flex; align-items: center; gap: 6px; }
+.fd-src.all.on { background: #2A2212; color: var(--accent); border-color: #5A4314; }
+.fd-srcs { flex-wrap: wrap; }
+.fd-srcs { flex-wrap: nowrap; gap: 6px; }
+.fd-srcs .fd-src { padding: 7px 10px; font-size: 12.5px; white-space: nowrap; }

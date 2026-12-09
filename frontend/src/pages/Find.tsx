@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { useSettings } from '../store'
 import { I } from '../ui/icons'
 import { ytId } from './Home2'
+import { httpGet } from '../lyricsSources'
 
 type Src = 'youtube' | 'soundcloud'
 const isLink = (s: string) => /^(https?:\/\/|www\.|youtu\.be|m\.youtube|soundcloud\.com)/i.test(s.trim())
@@ -17,89 +18,126 @@ const srcOf = (u: string): string => /soundcloud/.test(u) ? 'SoundCloud' : /yout
 /** Pending link import, started on the "Getting the chords" screen. */
 let pending: { url: string; title: string; thumb: string | null; video: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
 
+const YtLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 28 20" className={className} aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
+const ScLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 32 16" className={className} aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
+const fullUrl = (v: string) => v.startsWith('http') ? v : 'https://' + v
+const hitSrc = (h: SearchHit): Src | 'other' => /soundcloud/i.test(h.source || h.url) ? 'soundcloud' : /youtu/i.test(h.source || h.url) ? 'youtube' : 'other'
+
+/** Title, channel and picture of a pasted link (YouTube / SoundCloud oEmbed). */
+async function linkInfo(u: string): Promise<Partial<SearchHit>> {
+  const sc = /soundcloud/i.test(u)
+  if (!sc && !ytId(u)) return {}
+  const api = sc ? `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(u)}` : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(canonicalLink(u))}`
+  const r = await httpGet(api)
+  if (r.status !== 200) return {}
+  const j = JSON.parse(r.body)
+  return { title: j.title || '', channel: j.author_name || '', thumbnail: sc ? (j.thumbnail_url || null) : undefined }
+}
+
 export function FindPage({ link }: { link?: string } = {}) {
   const s = useSettings()
-  const [src, setSrc] = useState<Src>('youtube')
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [clip, setClip] = useState('')
+  const [show, setShow] = useState<'all' | Src>('all')
   const [filter, setFilter] = useState<'songs' | 'all' | 'short'>('songs')
   const [pick, setPick] = useState<SearchHit | null>(null)
+  const [linkHit, setLinkHit] = useState<SearchHit | null>(null)
   const inp = useRef<HTMLInputElement>(null)
 
+  const asHit = (v: string): SearchHit => { const u = fullUrl(v.trim()); const sc = /soundcloud/i.test(u); return { url: sc ? u : (ytId(u) ? canonicalLink(u) : u), title: '', channel: '', duration: null, views: null, thumbnail: ytId(u) ? `https://i.ytimg.com/vi/${ytId(u)}/hqdefault.jpg` : null, source: sc ? 'soundcloud' : ytId(u) ? 'youtube' : srcOf(u) } }
   useEffect(() => { if (link) run(link) }, [link])
   useEffect(() => {
     navigator.clipboard?.readText?.().then((x) => { if (isLink(x || '')) setClip(x.trim()) }).catch(() => {})
   }, [])
-  const run = async (query = q, source = src) => {
+  // a pasted/typed link shows straight away as a card with its picture, title and source
+  useEffect(() => {
+    const v = q.trim()
+    if (!isLink(v)) { setLinkHit(null); return }
+    const h = asHit(v); setLinkHit(h); setHits(null)
+    let alive = true
+    linkInfo(h.url).then((x) => { if (alive) setLinkHit({ ...h, ...Object.fromEntries(Object.entries(x).filter(([, val]) => val !== undefined)) }) }).catch(() => {})
+    return () => { alive = false }
+  }, [q])
+  const run = async (query = q) => {
     const v = query.trim()
     if (!v) return
-    if (isLink(v)) { setPick({ url: v.startsWith('http') ? v : 'https://' + v, title: '', channel: srcOf(v), duration: null, views: null, thumbnail: ytId(v) ? `https://i.ytimg.com/vi/${ytId(v)}/hqdefault.jpg` : null, source: srcOf(v) }); return }
+    if (isLink(v)) { setPick(linkHit && linkHit.url === asHit(v).url ? linkHit : asHit(v)); return }
     s.set({ recentSearches: [v, ...s.recentSearches.filter((x) => x !== v)].slice(0, 8) })
     setBusy(true); setErr(''); setHits(null)
-    try { setHits(await searchSongs(v, source)) } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
+    const [yt, sc] = await Promise.allSettled([searchSongs(v, 'youtube'), searchSongs(v, 'soundcloud')])
+    const tag = (r: PromiseSettledResult<SearchHit[]>, src: Src) => r.status === 'fulfilled' ? r.value.map((h) => ({ ...h, source: h.source || src })) : []
+    const all = [...tag(yt, 'youtube'), ...tag(sc, 'soundcloud')]
+    if (!all.length && yt.status === 'rejected') setErr((yt.reason as any)?.message || t('No results.'))
+    setHits(all); setBusy(false)
   }
-  useEffect(() => { if (hits) run(q, src) }, [src])
 
   const browse = async (site: Src) => {
-    if (!isNative()) { setSrc(site); if (q.trim()) run(q, site); else inp.current?.focus(); return }
+    if (!isNative()) { setShow(site); if (q.trim() && !isLink(q)) run(q); else inp.current?.focus(); return }
     const { registerPlugin } = await import('@capacitor/core')
     const P = registerPlugin<any>('LinkImport')
-    const r = await P.browse({ query: q.trim(), site })
-    if (r?.url) setPick({ url: site === 'youtube' ? canonicalLink(r.url) : r.url, title: r.title || '', channel: site === 'youtube' ? 'YouTube' : 'SoundCloud', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: site })
+    const r = await P.browse({ query: isLink(q) ? '' : q.trim(), site })
+    if (r?.url) setPick({ ...asHit(r.url), title: r.title || '', channel: site === 'youtube' ? 'YouTube' : 'SoundCloud' })
   }
   if (pick) return <Preview hit={pick} onBack={() => setPick(null)} />
 
-  const shown = (hits || []).filter((h) => filter === 'all' ? true : filter === 'short' ? (h.duration || 0) < 600 : !h.duration || (h.duration >= 60 && h.duration < 900))
+  const okLen = (h: SearchHit) => hitSrc(h) !== 'youtube' || (filter === 'all' ? true : filter === 'short' ? (h.duration || 0) < 600 : !h.duration || (h.duration >= 60 && h.duration < 900))
+  const shown = (hits || []).filter((h) => (show === 'all' || hitSrc(h) === show) && okLen(h))
+  const count = (x: Src) => (hits || []).filter((h) => hitSrc(h) === x).length
+  const card = (h: SearchHit, k: number | string) => {
+    const sc = hitSrc(h) === 'soundcloud'
+    const locked = sc && h.duration === 30
+    return (
+      <button key={k} className={'n-result fd-res' + (locked ? ' dim' : '')} onClick={() => !locked && (h.song_id ? (location.hash = `#/song/${h.song_id}`) : setPick(h))}>
+        <span className={'fd-thumb' + (sc ? ' sq' : '')} style={h.thumbnail ? { backgroundImage: `url(${h.thumbnail})` } : undefined}>
+          {!h.thumbnail && (sc ? <ScLogo className="fd-ph" /> : <YtLogo className="fd-ph" />)}
+          {h.duration ? <span className="dur">{fmtTime(h.duration)}</span> : null}
+        </span>
+        <span className="n-grow" style={{ minWidth: 0 }}>
+          <span className="t" dir="auto">{h.title || h.url}</span>
+          <span className="fd-src-line">{sc ? <ScLogo className="fd-mini" /> : hitSrc(h) === 'youtube' ? <YtLogo className="fd-mini" /> : null}<b>{sc ? 'SoundCloud' : hitSrc(h) === 'youtube' ? 'YouTube' : srcOf(h.url)}</b>
+            <span dir="auto" className="n-ell">{[h.channel, fmtViews(h.views) && `${fmtViews(h.views)} ${t('views')}`].filter(Boolean).join(' · ')}</span></span>
+          {h.song_id && <span className="n-badge ok" style={{ marginTop: 5 }}>✓ {t('In your library')}</span>}
+          {locked && <span className="n-small n-muted" style={{ display: 'block' }}>{t('30-second preview only')}</span>}
+        </span>
+      </button>
+    )
+  }
   return (
     <div className="n-page">
       <div className="n-top"><a className="n-iconbtn btn" href="#/" aria-label={t('Back')}><I.back /></a><h1>{t('Find a song')}</h1></div>
-      <div className={'fd-sites' + (hits || busy ? ' small' : '')}>
-        <button className="fd-site yt" onClick={() => browse('youtube')}>
-          <svg viewBox="0 0 28 20" className="fd-logo" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
-          <b>YouTube</b><span>{t('Search and pick the video')}</span>
-        </button>
-        <button className="fd-site sc" onClick={() => browse('soundcloud')}>
-          <svg viewBox="0 0 32 16" className="fd-logo" aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
-          <b>SoundCloud</b><span>{t('Search and pick the track')}</span>
-        </button>
+      <div className={'fd-sites' + (hits || busy || linkHit ? ' small' : '')}>
+        <button className="fd-site yt" onClick={() => browse('youtube')}><YtLogo /><b>YouTube</b><span>{t('Search and pick the video')}</span></button>
+        <button className="fd-site sc" onClick={() => browse('soundcloud')}><ScLogo /><b>SoundCloud</b><span>{t('Search and pick the track')}</span></button>
       </div>
       <form className="n-search fd-box" onSubmit={(e) => { e.preventDefault(); inp.current?.blur(); run() }}>
         <I.search />
         <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Paste a link or search a song')} enterKeyHint="search" dir="auto" />
         {q ? <button type="button" onClick={() => { setQ(''); setHits(null) }} aria-label={t('Clear')}><I.close /></button>
-          : <button type="button" className="fd-paste" onClick={async () => { try { const x = (await navigator.clipboard.readText()).trim(); if (x) { setQ(x); if (isLink(x)) run(x) } else inp.current?.focus() } catch { inp.current?.focus() } }}><I.clip />{t('Paste')}</button>}
+          : <button type="button" className="fd-paste" onClick={async () => { try { const x = (await navigator.clipboard.readText()).trim(); if (x) setQ(x); else inp.current?.focus() } catch { inp.current?.focus() } }}><I.clip />{t('Paste')}</button>}
       </form>
+      {linkHit && <><div className="n-h2">{t('Your link')}</div>{card(linkHit, 'link')}
+        <p className="n-small n-muted" style={{ margin: '6px 2px 0' }}>{t('Tap it to get the chords')}</p></>}
       {err && <div className="n-err">{err}</div>}
-      {busy && <div className="n-muted" style={{ padding: 16 }}>{t('Searching…')}</div>}
-      {!hits && !busy && <>
+      {busy && <div className="n-muted" style={{ padding: 16 }}>{t('Searching YouTube and SoundCloud…')}</div>}
+      {!hits && !busy && !linkHit && <>
         {s.recentSearches.length > 0 && <><div className="n-h2">{t('Recent searches')}</div>
           <div className="fd-chips">{s.recentSearches.map((r) => <button key={r} className="fd-chip" dir="auto" onClick={() => { setQ(r); run(r) }}><I.clock />{r}</button>)}</div></>}
         <p className="n-small n-muted fd-note">{t('Links from Bandcamp, Google Drive, Dropbox or any audio file work too. Spotify, Anghami and Apple Music are protected, so find the song on YouTube instead.')}</p>
       </>}
-      {hits && <>
-        <div className="fd-srcs"><button className={'fd-src yt' + (src === 'youtube' ? ' on' : '')} onClick={() => setSrc('youtube')}>YouTube</button><button className={'fd-src sc' + (src === 'soundcloud' ? ' on' : '')} onClick={() => setSrc('soundcloud')}>SoundCloud</button></div>
-        {src === 'youtube' && <div className="n-row" style={{ gap: 6, marginBottom: 8 }}>
+      {hits && !linkHit && <>
+        <div className="fd-srcs">
+          <button className={'fd-src' + (show === 'all' ? ' on all' : '')} onClick={() => setShow('all')}>{t('All')} · {hits.length}</button>
+          <button className={'fd-src yt' + (show === 'youtube' ? ' on' : '')} onClick={() => setShow('youtube')}><YtLogo className="fd-mini" />YouTube · {count('youtube')}</button>
+          <button className={'fd-src sc' + (show === 'soundcloud' ? ' on' : '')} onClick={() => setShow('soundcloud')}><ScLogo className="fd-mini" />SoundCloud · {count('soundcloud')}</button>
+        </div>
+        {show !== 'soundcloud' && <div className="n-row" style={{ gap: 6, marginBottom: 8 }}>
           {(['songs', 'all', 'short'] as const).map((f) => <button key={f} className={'n-chipbtn' + (filter === f ? ' on' : '')} onClick={() => setFilter(f)}>{t(f === 'songs' ? 'Songs' : f === 'all' ? 'All videos' : 'Under 10 min')}</button>)}
         </div>}
         {!shown.length && <div className="n-empty">{t('No results.')}</div>}
-        {shown.map((h, k) => {
-          const locked = h.source === 'soundcloud' && h.duration === 30
-          return (
-            <button key={k} className={'n-result' + (locked ? ' dim' : '')} onClick={() => !locked && (h.song_id ? (location.hash = `#/song/${h.song_id}`) : setPick(h))}>
-              <span className={'n-thumb' + (src === 'youtube' ? ' wide' : '')} style={h.thumbnail ? { backgroundImage: `url(${h.thumbnail})`, width: src === 'youtube' ? 120 : 68, height: 68 } : { width: 68, height: 68 }}>
-                {h.duration ? <span className="dur" style={{ position: 'absolute' }}>{fmtTime(h.duration)}</span> : null}</span>
-              <span className="n-grow">
-                <span className="t" dir="auto">{h.title}</span>
-                <span className="n-small n-muted" style={{ display: 'block', marginTop: 3 }} dir="auto">{[h.channel, fmtViews(h.views) && `${fmtViews(h.views)} ${t('views')}`].filter(Boolean).join(' · ')}</span>
-                {h.song_id && <span className="n-badge ok" style={{ marginTop: 5 }}>✓ {t('In your library')}</span>}
-                {locked && <span className="n-small n-muted" style={{ display: 'block' }}>{t('30-second preview only')}</span>}
-              </span>
-            </button>
-          )
-        })}
+        {shown.map((h, k) => card(h, k))}
       </>}
     </div>
   )
