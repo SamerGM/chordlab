@@ -215,7 +215,11 @@ export function GettingPage({ id: id0 }: { id: string }) {
     const poll = () => getAnalysis(id).then((x) => {
       if (!alive) return
       setA(x); if (x.song?.title) setTitle(x.song.title)
-      if (x.song.state === 'ready') { location.replace(`#/song/${id}?autoplay=1`); return }
+      if (x.song.state === 'ready') {
+        const ly = x.status?.lyrics?.status
+        if (ly === 'running' || ly === 'queued' || ly === 'pending') { h = setTimeout(poll, 1500); return }
+        location.replace(ly === 'done' && !x.lyrics_meta?.confirmed ? `#/lyrics/${id}` : `#/song/${id}?autoplay=1`); return
+      }
       if (x.song.state === 'error') { setErr(x.song.error || t('Could not get the chords')); return }
       h = setTimeout(poll, 1500)
     }).catch(() => { h = setTimeout(poll, 2500) })
@@ -233,7 +237,8 @@ export function GettingPage({ id: id0 }: { id: string }) {
 
   const stt = a?.status || {}
   const done = (k: string) => stt[k]?.status === 'done'
-  const prog = !id ? 0.04 : Math.max(0.06, a?.song?.progress || 0)
+  const lyRun = !!stt.lyrics && stt.lyrics.status !== 'done' && stt.lyrics.status !== 'error'
+  const prog = !id ? 0.04 : a?.song?.state === 'ready' && lyRun ? 0.92 : Math.max(0.06, a?.song?.progress || 0)
   const downloaded = !!id && (a?.song?.stage !== 'download' && a?.song?.state !== 'importing')
   const steps: [string, boolean, boolean][] = [
     [t('Downloaded'), downloaded, !downloaded],
@@ -254,7 +259,7 @@ export function GettingPage({ id: id0 }: { id: string }) {
         <div className="n-bigpct">{Math.round(prog * 100)}%</div>
         <div className="n-progress" style={{ height: 6 }}><div style={{ width: `${prog * 100}%` }} /></div>
         <ul className="n-steps">{steps.map(([n, d, r]) => <li key={n} className={d ? 'done' : r ? 'run' : ''}><span className="dot">{d ? '✓' : ''}</span>{n}</li>)}
-          {stt.lyrics && <li className={done('lyrics') ? 'done' : 'run'}><span className="dot">{done('lyrics') ? '✓' : ''}</span>{t('Lyrics')} <span className="n-small n-muted">({t('continues after the song opens')})</span></li>}</ul>
+          {stt.lyrics && <li className={done('lyrics') ? 'done' : 'run'}><span className="dot">{done('lyrics') ? '✓' : ''}</span>{t('Lyrics')}</li>}</ul>
         {found.length > 0 && <><div className="n-h2">{t('Found so far')}</div>
           <div className="n-chordrow">{found.slice(0, 12).map((c) => <span key={c} className={ccClass(c, 'n-chord')} style={ccStyle(c)}><bdi>{display(c)}</bdi></span>)}</div></>}
         <p className="n-small n-muted" style={{ marginTop: 20 }}>{t('You can leave this screen — the song will be in Recent songs.')}</p>

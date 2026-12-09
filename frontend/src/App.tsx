@@ -1,3 +1,4 @@
+import { ConfirmLyricsPage } from './pages/ConfirmLyrics'
 import { t } from './i18n'
 import { useEffect, useState } from 'react'
 import { api, isNative } from './api'
@@ -105,7 +106,7 @@ function AppInner() {
   const page = (pageRaw || '').split('?')[0]
   const arg = argRaw?.split('?')[0]
   const query = new URLSearchParams(route.split('?')[1] || '')
-  const SECTION: Record<string, string> = { '': '', find: '', getting: '', live: 'live', sing: 'live', library: 'library', song: 'library', classic: 'library', export: 'library', sheets: 'library', sheet: 'library', setlists: 'library', oldlibrary: 'library', play: 'play' }
+  const SECTION: Record<string, string> = { '': '', find: '', getting: '', live: 'live', sing: 'live', library: 'library', song: 'library', lyrics: 'library', classic: 'library', export: 'library', sheets: 'library', sheet: 'library', setlists: 'library', oldlibrary: 'library', play: 'play' }
   const section = page in SECTION ? SECTION[page] : page === 'settings' ? '' : 'tools'
   const navOn = (h: string) => section === h.slice(2)
   const arg2 = route.split('?')[0].split('/')[3]
@@ -125,6 +126,7 @@ function AppInner() {
         {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} />}
         {page === 'classic' && arg && <div className="app"><SongPage key={arg} id={arg} /></div>}
         {page === 'export' && arg && <ExportPage key={route} songId={arg !== 'setlist' ? arg : undefined} setlistId={arg === 'setlist' ? arg2 : undefined} query={query} />}
+        {page === 'lyrics' && arg && <ConfirmLyricsPage key={arg} id={arg} />}
         {page === 'tools' && <ToolsHub />}
         {page === 'sheets' && <div className="n-legacy"><SheetsPage go={go} /></div>}
         {page === 'play' && <div className="app"><InstrumentsPage /></div>}

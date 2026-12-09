@@ -809,3 +809,47 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .n-confirm-ic.sp { background: #152230; color: #7CC4FF; }
 .n-confirm-ic svg { flex: none; }
 .n-confirm-ic.ly svg, .n-confirm-ic.sp svg { width: 28px; height: 28px; }
+
+/* Confirm the lyrics */
+.cl-page { padding-bottom: calc(var(--nav-h) + 90px); }
+.cl-searching { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 22px; }
+.cl-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: cl-r 1s linear infinite; }
+@keyframes cl-r { to { transform: rotate(360deg); } }
+.cl-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 18px 10px 4px; }
+.cl-empty b { font-size: 18px; }
+.cl-empty span { color: var(--muted); font-size: 14px; }
+.cl-best { background: var(--panel); border: 1.5px solid var(--accent); border-radius: 18px; padding: 14px; }
+.cl-best-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cl-tag { font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: #1A2234; color: #C4CBDA; white-space: nowrap; }
+.cl-tag.acc { background: #2A2212; color: var(--accent); }
+.cl-lines { margin-top: 10px; font-size: 16px; line-height: 1.85; }
+.cl-lines .sec { color: var(--accent); font-size: 13px; font-weight: 700; margin-top: 6px; }
+.cl-more { margin-top: 6px; background: none; border: none; padding: 4px 0; color: var(--accent); font-weight: 600; font-size: 14px; }
+.cl-src { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; margin-bottom: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); text-align: start; min-width: 0; }
+.cl-pct { font-weight: 700; font-size: 13px; color: #FDBA74; }
+.cl-tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.cl-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); text-align: start; min-width: 0; }
+.cl-tile svg { width: 22px; height: 22px; color: var(--accent); margin-bottom: 4px; }
+.cl-tile b { font-size: 15px; }
+.cl-tile span { font-size: 12px; color: var(--muted); }
+.cl-tile.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
+.cl-tile.wide svg:first-child { margin: 0; }
+.cl-tile.wide .n-grow { display: flex; flex-direction: column; gap: 2px; }
+.cl-tile.wide .n-grow span { font-size: 12px; }
+.cl-foot { position: fixed; left: 0; right: 0; bottom: var(--nav-h); z-index: 35; display: flex; gap: 10px; padding: 12px 16px; background: rgba(13,18,32,.97); border-top: 1px solid var(--line); }
+.cl-foot .n-btn { flex: 1; justify-content: center; height: 52px; border-radius: 16px; font-size: 16px; font-weight: 700; }
+.cl-foot .primary { flex: 1.6; }
+.cl-site { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; margin-bottom: 8px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); text-align: start; }
+.cl-site .n-grow { display: flex; flex-direction: column; }
+.cl-mark { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex: none; }
+.cl-mark.r { background: #3A1418; color: #FF8A8A; } .cl-mark.g { background: #14261C; color: #7BE0A0; } .cl-mark.b { background: #152230; color: #7CC4FF; }
+.cl-secs { margin-top: 10px; display: flex; flex-direction: column; gap: 12px; }
+.cl-sec { border-inline-start: 3px solid #2A3348; padding-inline-start: 12px; }
+.cl-sec.ch { border-inline-start-color: var(--accent); }
+.cl-sec-name { font-size: 12.5px; font-weight: 800; color: #8C95AB; letter-spacing: .02em; margin-bottom: 2px; }
+.cl-sec.ch .cl-sec-name { color: var(--accent); }
+.cl-sec-name span { font-weight: 500; }
+.cl-line { font-size: 16px; line-height: 1.8; }
+.cl-sec-rep { font-size: 14px; color: var(--muted); }
+.cl-tile, .cl-tile b, .cl-tile span { white-space: normal; overflow-wrap: anywhere; }
+.cl-tile { overflow: hidden; }

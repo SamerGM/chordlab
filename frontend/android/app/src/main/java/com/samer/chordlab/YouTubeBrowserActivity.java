@@ -20,6 +20,7 @@ public class YouTubeBrowserActivity extends Activity {
     private Button fab;
     private String current = "";
     private boolean sc = false;
+    private boolean webMode = false;
 
     static boolean isVideo(String u) { return u != null && (u.contains("watch?v=") || u.contains("/shorts/") || u.contains("youtu.be/")); }
 
@@ -59,7 +60,8 @@ public class YouTubeBrowserActivity extends Activity {
 
         fab = new Button(this);
         sc = "soundcloud".equals(getIntent().getStringExtra("site"));
-        fab.setText(sc ? "♪  Get chords of this song" : "♪  Get chords of this video");
+        webMode = "web".equals(getIntent().getStringExtra("site"));
+        fab.setText(webMode ? "Use the copied lyrics" : sc ? "♪  Get chords of this song" : "♪  Get chords of this video");
         fab.setAllCaps(false);
         fab.setTextColor(Color.parseColor("#1A1206"));
         fab.setTextSize(16);
@@ -75,6 +77,21 @@ public class YouTubeBrowserActivity extends Activity {
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> {
             Intent r = new Intent();
+            if (webMode) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                String txt = "";
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                    txt = cs == null ? "" : cs.toString().trim();
+                }
+                if (txt.isEmpty()) {
+                    android.widget.Toast.makeText(this, "Select the lyrics and tap Copy first", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                r.putExtra("text", txt);
+                r.putExtra("url", current);
+                setResult(RESULT_OK, r); finish(); return;
+            }
             if (sc) {
                 android.net.Uri x = android.net.Uri.parse(current);
                 r.putExtra("url", "https://soundcloud.com" + x.getPath());
@@ -94,13 +111,14 @@ public class YouTubeBrowserActivity extends Activity {
         setContentView(root);
         String q = getIntent().getStringExtra("query");
         boolean none = q == null || q.isEmpty();
-        if (sc) web.loadUrl(none ? "https://m.soundcloud.com/" : "https://m.soundcloud.com/search?q=" + android.net.Uri.encode(q));
+        if (webMode) { String u = getIntent().getStringExtra("url"); web.loadUrl(u == null || u.isEmpty() ? "https://duckduckgo.com/" : u); fab.setVisibility(View.VISIBLE); }
+        else if (sc) web.loadUrl(none ? "https://m.soundcloud.com/" : "https://m.soundcloud.com/search?q=" + android.net.Uri.encode(q));
         else web.loadUrl(none ? "https://m.youtube.com/" : "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q));
     }
 
     private void update(String url) {
         current = url;
-        fab.setVisibility((sc ? isTrack(url) : isVideo(url)) ? View.VISIBLE : View.GONE);
+        fab.setVisibility(webMode || (sc ? isTrack(url) : isVideo(url)) ? View.VISIBLE : View.GONE);
     }
 
     @Override

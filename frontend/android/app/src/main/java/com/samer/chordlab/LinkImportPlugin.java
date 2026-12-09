@@ -150,6 +150,7 @@ public class LinkImportPlugin extends Plugin {
         Intent i = new Intent(getContext(), YouTubeBrowserActivity.class);
         i.putExtra("query", call.getString("query", ""));
         i.putExtra("site", call.getString("site", "youtube"));
+        i.putExtra("url", call.getString("url", ""));
         startActivityForResult(call, i, "browseResult");
     }
 
@@ -160,6 +161,7 @@ public class LinkImportPlugin extends Plugin {
         Intent d = result.getData();
         r.put("url", d == null ? "" : d.getStringExtra("url"));
         r.put("title", d == null ? "" : d.getStringExtra("title"));
+        r.put("text", d == null || d.getStringExtra("text") == null ? "" : d.getStringExtra("text"));
         call.resolve(r);
     }
 
