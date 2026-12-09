@@ -169,12 +169,12 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       <div className="card" style={{ padding: '2px 14px' }}>
         {y && <div className="n-toggle"><span className="n-grow">{t('Keep the video')}<div className="n-small n-muted">{t('Watch it in sync with the chords (uses more space)')}</div></span><button className={'n-switch' + (video ? ' on' : '')} onClick={() => setVideo(!video)} /></div>}
         <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => setLyrics(!lyrics)} /></div>
-        <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
+        {desk?.stems &&         <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
           <div className="n-seg" style={{ width: '100%', marginTop: 6 }}>
             <button className={split === 'off' ? 'on acc' : ''} onClick={() => setSplit('off')}>{t('Off')}</button>
             <button disabled={!desk?.stems} className={split === 'quick' ? 'on acc' : ''} onClick={() => setSplit('quick')}>{t('Quick · 4 parts')}</button>
-            <button disabled={!desk?.full} className={split === 'full' ? 'on acc' : ''} onClick={() => setSplit('full')}>{t('Full · 7 parts')}</button>
-          </div></div>
+            {desk?.full && <button className={split === 'full' ? 'on acc' : ''} onClick={() => setSplit('full')}>{t('Full · 7 parts')}</button>}
+          </div></div>}
       </div>
       <button className="primary n-btn block" style={{ marginTop: 16 }} onClick={go}>{t('Get chords')} <span style={{ opacity: .7, fontWeight: 500 }}>· ~1 {t('min')}</span></button>
     </div>

@@ -8,7 +8,7 @@ import { buildBars, segIndexAt } from '../components/ChordGrid'
 import { ChordShape } from '../components/Diagram'
 import { SheetMusic } from '../components/SheetMusic'
 import { VideoPanel } from '../components/VideoPanel'
-import { anyFetch } from '../engine/client'
+import { anyFetch, onDevice } from '../engine/client'
 import { deliver } from '../export'
 import { keyText, sectionName, t } from '../i18n'
 import { Level, LEVELS, SongView, useFlats, useSettings } from '../store'
@@ -36,6 +36,9 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [a, setA] = useState<Analysis | null>(null)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState<Tab>('chords')
+  // splitting needs Chord Lab running on a laptop; on the phone alone it is hidden
+  const [canSplit, setCanSplit] = useState<{ stems: boolean; full: boolean }>({ stems: false, full: false })
+  useEffect(() => { if (onDevice()) return; api<any>('/api/health').then((h) => setCanSplit({ stems: !!h.models?.stems, full: !!h.models?.advanced_stems })).catch(() => {}) }, [])
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(0)
@@ -303,6 +306,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
     </div>
   )
 
+  const showParts = !!a.stems.length || a.status?.stems?.status === 'running' || canSplit.stems
   const stemsView = (
     <div>
       {a.stems.length ? <>
@@ -328,7 +332,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
             {a.status?.stems?.info && <p className="n-small n-muted">{a.status.stems.info}</p>}
             <div className="n-row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <button className="primary" onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Quick · 4 parts')}</button>
-              <button onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems', 'advanced_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Full · 7 parts (laptop)')}</button>
+              {canSplit.full && <button onClick={() => api(`/api/songs/${id}/rerun`, { method: 'POST', body: JSON.stringify({ stages: ['stems', 'refine_stems', 'advanced_stems'] }) }).then(refresh).catch((e) => setErr(e.message))}>{t('Full · 7 parts')}</button>}
             </div></>}
       </div>}
     </div>
@@ -370,7 +374,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
         <button className="n-iconbtn" style={{ width: 32, height: 32 }} onClick={() => { localStorage.setItem('chordlab.skipCheck.' + id, '1'); setSkipCheck(true) }} aria-label={t('Close')}><I.close /></button>
       </div>}
       <nav className="n-song-tabs">
-        {(['chords', 'sheet', 'stems'] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Parts')}</button>)}
+        {(['chords', 'sheet', ...(showParts ? ['stems'] : [])] as Tab[]).map((x) => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'chords' ? 'Chords' : x === 'sheet' ? 'Sheet' : 'Parts')}</button>)}
       </nav>
 
       {tab === 'chords' && (view === 'bars' ? barsView : view === 'beatgrid' ? beatgridView : view === 'sheet' ? sheetView : view === 'focus' ? focusView : diagramsView)}
@@ -420,7 +424,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
             setLoop({ start: bars[b0]?.start ?? 0, end: b1?.start ?? dur, name: t('4 bars') })
           }}><I.loop />{t('Loop')}</button>
           <button className={click ? 'on' : ''} onClick={() => setClick(!click)}><I.metronome />{t('Click')}</button>
-          <button className={tab === 'stems' ? 'on' : ''} onClick={() => setTab(tab === 'stems' ? 'chords' : 'stems')}><I.mix />{t('Mix')}</button>
+          {showParts && <button className={tab === 'stems' ? 'on' : ''} onClick={() => setTab(tab === 'stems' ? 'chords' : 'stems')}><I.mix />{t('Mix')}</button>}
           {!st.diagramStrip && view !== 'diagrams' && <button onClick={() => st.set({ diagramStrip: true })}><I.grid />{t('Diagrams')}</button>}
         </div>
       </div></div>
