@@ -144,7 +144,7 @@ function PickDial({ cents, ok, note }: { cents: number | null; ok: boolean; note
 export function TunerPage2() {
   const { instrument, tuning, a4, set } = useSettings()
   const [tunings, setTunings] = useState<Record<string, Record<string, string>>>({})
-  const [inst, setInst] = useState(['bass', 'ukulele', 'piano'].includes(instrument) ? instrument : 'guitar')
+  const [inst, setInst] = useState(['bass', 'piano'].includes(instrument) ? instrument : 'guitar')
   const [notes, setNotes] = useState<number[]>([])
   const [on, setOn] = useState(false)
   const [mono, setMono] = useState<{ note: string; midi: number; cents: number; freq: number } | null>(null)
@@ -189,7 +189,7 @@ export function TunerPage2() {
   return (
     <div className="n-page tn">
       <div className="n-top"><a className="n-iconbtn btn" href="#/tools" aria-label={t('Back')}><I.back /></a><h1>{t('Tuner')}</h1></div>
-      <div className="n-seg" style={{ marginBottom: 8 }}>{['guitar', 'bass', 'ukulele', 'piano'].map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => { setInst(i); if (i !== 'piano') set({ tuning: Object.keys(tunings[i] || { standard: '' })[0] }); else setMode('mono') }}>{t(i[0].toUpperCase() + i.slice(1))}</button>)}</div>
+      <div className="n-seg" style={{ marginBottom: 8 }}>{['guitar', 'bass', 'piano'].map((i) => <button key={i} className={inst === i ? 'on acc' : ''} onClick={() => { setInst(i); if (i !== 'piano') set({ tuning: Object.keys(tunings[i] || { standard: '' })[0] }); else setMode('mono') }}>{t(i[0].toUpperCase() + i.slice(1))}</button>)}</div>
       {!chromatic ? <select className="n-input" style={{ marginBottom: 6 }} value={tuning} onChange={(e) => set({ tuning: e.target.value })}>{Object.keys(tunings[inst] || { standard: '' }).map((x) => <option key={x} value={x}>{t('Tuning')}: {x}</option>)}</select>
         : <p className="n-small n-muted" style={{ margin: '4px 2px 6px' }}>{t('Play any key or note — the tuner shows which note it is and how far it is from perfect. Also works for voice, violin, oud and keyboards.')}</p>}
       {mode === 'mono' ? <>
