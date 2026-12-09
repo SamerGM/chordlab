@@ -58,7 +58,8 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [undo, setUndo] = useState<Seg[][]>([])
   const [editing, setEditing] = useState<{ i: number; at?: number } | null>(null)
   const [saving, setSaving] = useState(false)
-  const [showVideo, setShowVideo] = useState(true)
+  const [showVideo, setShowVideo0] = useState(() => !!useSettings.getState().videoOn?.[id])
+  const setShowVideo = (v: boolean) => { setShowVideo0(v); const s0 = useSettings.getState(); s0.set({ videoOn: { ...(s0.videoOn || {}), [id]: v } }) }
   const [picker, setPicker] = useState(false)
   const [lyOv, setLyOv] = useState<'' | 'check' | 'full'>('')
   const [sheetKind, setSheetKind] = useState<'shapes' | 'keychart' | 'notes'>('shapes')

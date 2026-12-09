@@ -16,7 +16,7 @@ const fmtViews = (n?: number | null) => (!n ? '' : n >= 1e6 ? `${(n / 1e6).toFix
 const srcOf = (u: string): string => /soundcloud/.test(u) ? 'SoundCloud' : /youtu/.test(u) ? 'YouTube' : /bandcamp/.test(u) ? 'Bandcamp' : /drive\.google/.test(u) ? 'Google Drive' : (() => { try { return new URL(u.startsWith('http') ? u : 'https://' + u).hostname.replace(/^www\./, '') } catch { return t('Link') } })()
 
 /** Pending link import, started on the "Getting the chords" screen. */
-let pending: { url: string; title: string; thumb: string | null; video: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
+let pending: { url: string; title: string; thumb: string | null; video: boolean; showVideo?: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
 
 const YtLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 28 20" className={className} aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
 const ScLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 32 16" className={className} aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
@@ -148,13 +148,14 @@ export function FindPage({ link }: { link?: string } = {}) {
 function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
   const s = useSettings()
   const [lyrics, setLyrics] = useState(s.getLyrics)
+  const [showVid, setShowVid] = useState(false)
   const [split, setSplit] = useState<'off' | 'quick' | 'full'>(s.split || 'off')
   const [desk, setDesk] = useState<{ stems: boolean; full: boolean } | null>(null)
   useEffect(() => { if (onDevice()) { setDesk({ stems: false, full: false }); return } api<any>('/api/health').then((h) => setDesk({ stems: !!h.models?.stems, full: !!h.models?.advanced_stems })).catch(() => setDesk({ stems: false, full: false })) }, [])
   const y = ytId(hit.url)
   const go = () => {
     s.set({ getLyrics: lyrics, split })
-    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video: false, lyrics, split: desk?.stems ? split : 'off' }
+    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video: false, showVideo: !!y && showVid, lyrics, split: desk?.stems ? split : 'off' }
     location.hash = '#/getting/new'
   }
   return (
@@ -166,6 +167,7 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       <h2 style={{ fontSize: 19, margin: '14px 2px 4px' }} dir="auto">{hit.title || hit.url}</h2>
       <div className="n-small n-muted" style={{ margin: '0 2px 10px' }} dir="auto">{[hit.channel, hit.duration ? fmtTime(hit.duration) : ''].filter(Boolean).join(' · ')}</div>
       <div className="card" style={{ padding: '2px 14px' }}>
+        {y && <div className="n-toggle"><span className="n-grow">{t('Show the video')}<div className="n-small n-muted">{t('Plays the YouTube video in sync with the chords (needs internet)')}</div></span><button className={'n-switch' + (showVid ? ' on' : '')} onClick={() => setShowVid(!showVid)} /></div>}
         <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => setLyrics(!lyrics)} /></div>
         {desk?.stems &&         <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
           <div className="n-seg" style={{ width: '100%', marginTop: 6 }}>
@@ -193,7 +195,7 @@ export function GettingPage({ id: id0 }: { id: string }) {
     const p = pending
     pending = null
     if (!p) { location.replace('#/find'); return }
-    importLink(p.url, { video: p.video, lyrics: p.lyrics, split: p.split }).then((nid) => { setId(nid); history.replaceState(null, '', `#/getting/${nid}`) }).catch((e) => setErr(e.message))
+    importLink(p.url, { video: p.video, lyrics: p.lyrics, split: p.split }).then((nid) => { const s0 = useSettings.getState(); s0.set({ videoOn: { ...(s0.videoOn || {}), [nid]: !!p.showVideo } }); setId(nid); history.replaceState(null, '', `#/getting/${nid}`) }).catch((e) => setErr(e.message))
   }, [id0])
   useEffect(() => {
     if (!id) return

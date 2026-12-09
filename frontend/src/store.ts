@@ -42,6 +42,8 @@ export interface Settings {
   getLyrics: boolean
   split: 'off' | 'quick' | 'full'
   shapePick: Record<string, number>
+  /** per song: show the YouTube video on the song screen (off unless turned on) */
+  videoOn: Record<string, boolean>
   arLyrics: ArLyrics
   enLyrics: EnLyrics
   lyricsOn: boolean
@@ -58,7 +60,7 @@ function load(): Partial<Settings> {
 
 export const useSettings = create<Settings>((set, get) => ({
   token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440, engine: 'auto', deviceLyrics: true, lyricsLanguage: 'auto',
-  onboarded: false, role: 'musician', songView: '', rememberView: true, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {},
+  onboarded: false, role: 'musician', songView: '', rememberView: true, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {},
   ...load(),
   set: (p) => {
     set(p)
