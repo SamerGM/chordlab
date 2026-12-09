@@ -122,14 +122,22 @@ export function MetronomePage() {
       <p className="n-small n-muted" style={{ textAlign: 'center', margin: '4px 0 0' }}>{t('Tap a beat to accent or mute it')}</p>
       <div className="n-row" style={{ justifyContent: 'space-between', margin: '18px 4px 4px' }}>
         <button className="n-mstep" onClick={() => set(bpm - 1)} aria-label="−1">−</button>
-        <div style={{ textAlign: 'center' }}>{typing
+        <div className="n-mring-wrap">{typing
           ? <input className="n-mbpm n-mbpm-in" type="number" inputMode="numeric" autoFocus defaultValue={bpm} min={30} max={300} style={{ width: 190, minWidth: 190, padding: "2px 8px" }}
               onBlur={(e) => { set(+e.target.value || bpm); setTyping(false) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-          : <button className="n-mbpm" onClick={() => setTyping(true)} title={t('Tap to type a number')}>{bpm}</button>}<div style={{ color: 'var(--accent)', fontSize: 14 }}>BPM · {tempoName(bpm)}</div></div>
+          : <button className={'n-mring' + (flash ? ' hit' : '') + (on ? ' playing' : '')} aria-label={t('Tap tempo')}
+              onContextMenu={(e) => e.preventDefault()}
+              onPointerDown={(e) => { e.preventDefault(); tap(); const h = setTimeout(() => { taps.current = []; setTapN(0); setTyping(true) }, 650); const up = () => { clearTimeout(h); window.removeEventListener('pointerup', up) }; window.addEventListener('pointerup', up) }}>
+              <span className="n-mbpm">{bpm}</span>
+              <span className="n-mring-sub">BPM · {tempoName(bpm)}</span>
+              <span className="n-mring-hint"><I.hand style={{ width: 16 }} />{tapN > 0 && tapN < 4 && !on ? `${tapN} / 4` : on ? t('tap to adjust') : t('tap the beat')}</span>
+            </button>}
+          <div className="n-mring-dots">{[0, 1, 2, 3].map((i) => <i key={i} className={i < Math.min(tapN, 4) ? 'on' : ''} />)}</div>
+        </div>
         <button className="n-mstep" onClick={() => set(bpm + 1)} aria-label="+1">+</button>
       </div>
       <input type="range" min={30} max={300} value={bpm} onChange={(e) => set(+e.target.value)} style={{ width: '100%', margin: '12px 0' }} />
-      <button className={'n-tap' + (flash ? ' hit' : '')} onPointerDown={(e) => { e.preventDefault(); tap() }}><I.hand style={{ width: 24 }} />{t('TAP TEMPO')}<small>{tapN > 0 && tapN < 4 && !on ? `${tapN} / 4` : on ? t('keep tapping to adjust') : t('tap 4 times to start')}</small></button>
+      <p className="n-small n-muted" style={{ textAlign: 'center', margin: '0 0 4px' }}>{t('Tap the circle 4 times to set the tempo · hold it to type a number')}</p>
       <div className="n-h2">{t('Time signature')}</div>
       <div className="n-row" style={{ gap: 6 }}>
         {SIGS.slice(0, more ? 7 : 4).map(([n], i) => <button key={n} className={'n-chipbtn' + (sig === i ? ' on' : '')} style={{ flex: 1 }} onClick={() => { setSig(i); setAcc([]) }}>{n}</button>)}

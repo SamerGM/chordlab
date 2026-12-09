@@ -736,3 +736,15 @@ button.n-mbpm { justify-content: center; }
 .picker { bottom: calc(var(--nav-h) + 10px) !important; z-index: 45; }
 @media print { .n-nav { display: none !important; } }
 .n-exithint { position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 16px); background: #2A2F40; color: #fff; padding: 9px 16px; border-radius: 20px; font-size: 14px; box-shadow: 0 6px 20px #0008; white-space: nowrap; }
+
+/* tap tempo ring (option C) */
+.n-mring-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.n-mring { width: 236px; height: 236px; border-radius: 50%; border: 8px solid #2A3348; background: #121A2B; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: border-color .08s, background .08s, transform .08s; }
+.n-mring .n-mbpm { font-size: 84px; font-weight: 800; line-height: 1; cursor: pointer; }
+.n-mring-sub { color: var(--accent); font-size: 15px; font-weight: 600; }
+.n-mring-hint { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.n-mring.playing { border-color: #5A4520; }
+.n-mring.hit { border-color: var(--accent); background: #2A2212; transform: scale(.97); }
+.n-mring-dots { display: flex; gap: 8px; }
+.n-mring-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2A3348; }
+.n-mring-dots i.on { background: var(--accent); }

@@ -6,7 +6,7 @@ export type Lang = 'en' | 'ar'
 
 const AR: Record<string, string> = {
   // navigation
-  Library: 'المكتبة', Sheets: 'الأوراق', Live: 'مباشر', Tuner: 'الدوزان', Trainer: 'التدريب', Setlists: 'القوائم', Settings: 'الإعدادات', 'Press back again to close': 'اضغط رجوع مرة أخرى للإغلاق',
+  Library: 'المكتبة', Sheets: 'الأوراق', Live: 'مباشر', Tuner: 'الدوزان', Trainer: 'التدريب', Setlists: 'القوائم', Settings: 'الإعدادات', 'Press back again to close': 'اضغط رجوع مرة أخرى للإغلاق', 'Tap tempo': 'النقر على الإيقاع', 'tap to adjust': 'انقر للتعديل', 'tap the beat': 'انقر مع الإيقاع', 'Tap the circle 4 times to set the tempo · hold it to type a number': 'انقر على الدائرة 4 مرات لضبط السرعة · اضغط مطولاً لكتابة رقم',
   ChordLab: 'ChordLab',
   // library
   'Paste a YouTube, SoundCloud, Google Drive or Dropbox link…': 'الصق رابط يوتيوب أو ساوند كلاود أو Google Drive أو Dropbox…',
