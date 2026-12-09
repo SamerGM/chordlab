@@ -1,9 +1,7 @@
 name: Desktop app
 
+# Paused: mobile-only focus. Run it by hand from the Actions tab when needed.
 on:
-  push:
-    branches: [main]
-    paths: ["backend/**", "desktop/**", "frontend/src/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:
