@@ -1,0 +1,3 @@
+Metronome sounds
+- Wood block, claves, cowbell, agogo, slapstick: Versilian Community Sample Library (VCSL), CC0 1.0 public domain — https://github.com/sgossner/VCSL
+- Click: synthesized (scripts/make-metronome-sounds.py)

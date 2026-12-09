@@ -4,8 +4,8 @@ import { I } from '../ui/icons'
 
 const SIGS: [string, number, number][] = [['2/4', 2, 4], ['3/4', 3, 4], ['4/4', 4, 4], ['6/8', 6, 8], ['5/4', 5, 4], ['7/8', 7, 8], ['12/8', 12, 8]]
 const SUBS: [string, number][] = [['♩', 1], ['♪♪', 2], ['3 ♪', 3], ['♬', 4]]
-const SOUNDS = ['Wood', 'Claves', 'Click', 'Stick', 'Cowbell', 'Hi-hat', 'Beep'] as const
-const FILE: Record<string, string> = { Wood: 'wood', Claves: 'claves', Click: 'click', Stick: 'stick', Cowbell: 'cowbell', 'Hi-hat': 'hihat' }
+const SOUNDS = ['Wood block', 'Click', 'Claves', 'Cowbell', 'Agogo', 'Slapstick', 'Beep'] as const
+const FILE: Record<string, string> = { 'Wood block': 'wood', Click: 'click', Claves: 'claves', Cowbell: 'cowbell', Agogo: 'agogo', Slapstick: 'slap' }
 const buffers: Record<string, AudioBuffer> = {}
 async function loadSound(c: AudioContext, name: string) {
   const f = FILE[name]
@@ -28,7 +28,7 @@ export function MetronomePage() {
   const [bpm, setBpm] = useState<number>(saved.bpm || 96)
   const [sig, setSig] = useState<number>(saved.sig ?? 2)
   const [sub, setSub] = useState<number>(saved.sub ?? 0)
-  const [sound, setSound] = useState<typeof SOUNDS[number]>(SOUNDS.includes(saved.sound) ? saved.sound : 'Wood')
+  const [sound, setSound] = useState<typeof SOUNDS[number]>(SOUNDS.includes(saved.sound) ? saved.sound : 'Wood block')
   const [typing, setTyping] = useState(false)
   const [tapN, setTapN] = useState(0)
   const [flash, setFlash] = useState(false)
