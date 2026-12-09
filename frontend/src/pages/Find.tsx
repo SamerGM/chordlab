@@ -147,15 +147,14 @@ export function FindPage({ link }: { link?: string } = {}) {
 
 function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
   const s = useSettings()
-  const [video, setVideo] = useState(s.keepVideo)
   const [lyrics, setLyrics] = useState(s.getLyrics)
   const [split, setSplit] = useState<'off' | 'quick' | 'full'>(s.split || 'off')
   const [desk, setDesk] = useState<{ stems: boolean; full: boolean } | null>(null)
   useEffect(() => { if (onDevice()) { setDesk({ stems: false, full: false }); return } api<any>('/api/health').then((h) => setDesk({ stems: !!h.models?.stems, full: !!h.models?.advanced_stems })).catch(() => setDesk({ stems: false, full: false })) }, [])
   const y = ytId(hit.url)
   const go = () => {
-    s.set({ keepVideo: video, getLyrics: lyrics, split })
-    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video, lyrics, split: desk?.stems ? split : 'off' }
+    s.set({ getLyrics: lyrics, split })
+    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video: false, lyrics, split: desk?.stems ? split : 'off' }
     location.hash = '#/getting/new'
   }
   return (
@@ -167,7 +166,6 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       <h2 style={{ fontSize: 19, margin: '14px 2px 4px' }} dir="auto">{hit.title || hit.url}</h2>
       <div className="n-small n-muted" style={{ margin: '0 2px 10px' }} dir="auto">{[hit.channel, hit.duration ? fmtTime(hit.duration) : ''].filter(Boolean).join(' · ')}</div>
       <div className="card" style={{ padding: '2px 14px' }}>
-        {y && <div className="n-toggle"><span className="n-grow">{t('Keep the video')}<div className="n-small n-muted">{t('Watch it in sync with the chords (uses more space)')}</div></span><button className={'n-switch' + (video ? ' on' : '')} onClick={() => setVideo(!video)} /></div>}
         <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => setLyrics(!lyrics)} /></div>
         {desk?.stems &&         <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
           <div className="n-seg" style={{ width: '100%', marginTop: 6 }}>
