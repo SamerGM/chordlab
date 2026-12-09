@@ -7,7 +7,7 @@ import Setlists from './pages/Setlists'
 import SongPage from './pages/Song'
 import { bootEngine, engineStatus, onDevice } from './engine/client'
 import { LivePage, TrainerPage, TunerPage } from './pages/Tools'
-import { InstrumentsPage } from './pages/Instruments'
+import { PlayPage } from './pages/Play'
 import { SingPage } from './pages/Sing'
 import { SheetsPage, SheetView } from './pages/Sheets'
 import { LEVELS, useSettings } from './store'
@@ -129,7 +129,7 @@ function AppInner() {
         {page === 'lyrics' && arg && <ConfirmLyricsPage key={arg} id={arg} />}
         {page === 'tools' && <ToolsHub />}
         {page === 'sheets' && <div className="n-legacy"><SheetsPage go={go} /></div>}
-        {page === 'play' && <div className="app"><InstrumentsPage /></div>}
+        {page === 'play' && <PlayPage key={route} inst={arg} sound={arg2} />}
         {page === 'sing' && <ListenPage key={route} mode="voice" />}
         {page === 'sheet' && arg && <div className="n-legacy"><SheetView key={arg} id={arg} go={go} /></div>}
         {page === 'live' && <ListenPage key={route} mode={query.get('mode') || undefined} />}

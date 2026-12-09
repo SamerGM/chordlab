@@ -12,6 +12,7 @@
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.10",
     "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/screen-orientation": "^7.0.4",
     "@capacitor/share": "^7.0.4",
     "@coderline/alphatab": "^1.9.0",
     "@fontsource/inter": "^5.3.0",

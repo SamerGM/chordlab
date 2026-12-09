@@ -1,0 +1,12 @@
+Chord Lab — instrument sound credits
+
+Acoustic, nylon, bass (S1, P1, L1) and piano: GeneralUser GS by S. Christian Collins (free licence, see /soundfont).
+S2 steel string, X6 clean electric: FluidR3_GM by Frank Wen (CC BY 3.0), via gleitz/midi-js-soundfonts.
+N4 nylon guitar: tonejs-instruments real recording (CC BY 3.0).
+X2 clean amp: Karoryfer "Shinyguitar" archtop pickup (CC0).
+X4 ambient worship: GeneralUser GS jazz guitar with app effects.
+F4 finger bass: Karoryfer real bass recording (CC0).
+Drum kits K1–K7: GeneralUser GS percussion kits.
+Percussion "Real instruments": Versilian Community Sample Library (VCSL), CC0; maracas from Discord SFZ GM bank (CC0).
+Percussion "Studio": GeneralUser GS.
+Egyptian tabla (TB1), daf group (DF1), bendir (DF3): 9hamz999/arabic-drums-edu (MIT licence).
