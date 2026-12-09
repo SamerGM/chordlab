@@ -43,36 +43,44 @@ export function FindPage({ link }: { link?: string } = {}) {
   }
   useEffect(() => { if (hits) run(q, src) }, [src])
 
+  const browse = async (site: Src) => {
+    if (!isNative()) { setSrc(site); if (q.trim()) run(q, site); else inp.current?.focus(); return }
+    const { registerPlugin } = await import('@capacitor/core')
+    const P = registerPlugin<any>('LinkImport')
+    const r = await P.browse({ query: q.trim(), site })
+    if (r?.url) setPick({ url: site === 'youtube' ? canonicalLink(r.url) : r.url, title: r.title || '', channel: site === 'youtube' ? 'YouTube' : 'SoundCloud', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: site })
+  }
   if (pick) return <Preview hit={pick} onBack={() => setPick(null)} />
 
   const shown = (hits || []).filter((h) => filter === 'all' ? true : filter === 'short' ? (h.duration || 0) < 600 : !h.duration || (h.duration >= 60 && h.duration < 900))
   return (
     <div className="n-page">
       <div className="n-top"><a className="n-iconbtn btn" href="#/" aria-label={t('Back')}><I.back /></a><h1>{t('Find a song')}</h1></div>
-      <form className="n-search" onSubmit={(e) => { e.preventDefault(); inp.current?.blur(); run() }}>
-        <I.search />
-        <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Song, artist, or paste a link')} autoFocus enterKeyHint="search" dir="auto" />
-        {q && <button type="button" onClick={() => { setQ(''); setHits(null) }} aria-label={t('Clear')}><I.close /></button>}
-      </form>
-      <div className="n-tabs">
-        <button className={'yt' + (src === 'youtube' ? ' on' : '')} onClick={() => setSrc('youtube')}>YouTube</button>
-        <button className={'sc' + (src === 'soundcloud' ? ' on' : '')} onClick={() => setSrc('soundcloud')}>SoundCloud</button>
+      <div className={'fd-sites' + (hits || busy ? ' small' : '')}>
+        <button className="fd-site yt" onClick={() => browse('youtube')}>
+          <svg viewBox="0 0 28 20" className="fd-logo" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
+          <b>YouTube</b><span>{t('Search and pick the video')}</span>
+        </button>
+        <button className="fd-site sc" onClick={() => browse('soundcloud')}>
+          <svg viewBox="0 0 32 16" className="fd-logo" aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
+          <b>SoundCloud</b><span>{t('Search and pick the track')}</span>
+        </button>
       </div>
-      {isNative() && <button className="n-ytbrowse" onClick={async () => {
-        const { registerPlugin } = await import('@capacitor/core')
-        const P = registerPlugin<any>('LinkImport')
-        const r = await P.browse({ query: q.trim() })
-        if (r?.url) setPick({ url: canonicalLink(r.url), title: r.title || '', channel: 'YouTube', duration: null, views: null, thumbnail: ytId(r.url) ? `https://i.ytimg.com/vi/${ytId(r.url)}/hqdefault.jpg` : null, source: 'youtube' })
-      }}><I.youtube style={{ width: 22, color: '#FF5A5A' }} /><span className="n-grow"><b>{t('Open YouTube inside Chord Lab')}</b><span className="n-small n-muted" style={{ display: 'block' }}>{t('Find the exact video, then tap "Get chords of this video"')}</span></span></button>}
-      {clip && !hits && <div className="n-clip"><I.clip style={{ width: 22, color: 'var(--accent)' }} /><span className="n-grow"><b style={{ display: 'block' }}>{t('You copied a link')}</b><span className="n-small n-muted n-ell" style={{ display: 'block' }}>{clip}</span></span><button className="primary" onClick={() => run(clip)}>{t('Use')}</button></div>}
+      <form className="n-search fd-box" onSubmit={(e) => { e.preventDefault(); inp.current?.blur(); run() }}>
+        <I.search />
+        <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Paste a link or search a song')} enterKeyHint="search" dir="auto" />
+        {q ? <button type="button" onClick={() => { setQ(''); setHits(null) }} aria-label={t('Clear')}><I.close /></button>
+          : <button type="button" className="fd-paste" onClick={async () => { try { const x = (await navigator.clipboard.readText()).trim(); if (x) { setQ(x); if (isLink(x)) run(x) } else inp.current?.focus() } catch { inp.current?.focus() } }}><I.clip />{t('Paste')}</button>}
+      </form>
       {err && <div className="n-err">{err}</div>}
       {busy && <div className="n-muted" style={{ padding: 16 }}>{t('Searching…')}</div>}
       {!hits && !busy && <>
-        {s.recentSearches.length > 0 && <div className="n-h2">{t('Recent searches')}</div>}
-        {s.recentSearches.map((r) => <button key={r} className="n-hist" onClick={() => { setQ(r); run(r) }}><I.clock /><span className="n-grow" dir="auto">{r}</span></button>)}
-        <p className="n-small n-muted" style={{ marginTop: 18 }}>{t('Also works with links from Bandcamp, PeerTube, Google Drive, Dropbox or any audio file. Spotify, Anghami and Apple Music are protected, so search the song on YouTube instead.')}</p>
+        {s.recentSearches.length > 0 && <><div className="n-h2">{t('Recent searches')}</div>
+          <div className="fd-chips">{s.recentSearches.map((r) => <button key={r} className="fd-chip" dir="auto" onClick={() => { setQ(r); run(r) }}><I.clock />{r}</button>)}</div></>}
+        <p className="n-small n-muted fd-note">{t('Links from Bandcamp, Google Drive, Dropbox or any audio file work too. Spotify, Anghami and Apple Music are protected, so find the song on YouTube instead.')}</p>
       </>}
       {hits && <>
+        <div className="fd-srcs"><button className={'fd-src yt' + (src === 'youtube' ? ' on' : '')} onClick={() => setSrc('youtube')}>YouTube</button><button className={'fd-src sc' + (src === 'soundcloud' ? ' on' : '')} onClick={() => setSrc('soundcloud')}>SoundCloud</button></div>
         {src === 'youtube' && <div className="n-row" style={{ gap: 6, marginBottom: 8 }}>
           {(['songs', 'all', 'short'] as const).map((f) => <button key={f} className={'n-chipbtn' + (filter === f ? ' on' : '')} onClick={() => setFilter(f)}>{t(f === 'songs' ? 'Songs' : f === 'all' ? 'All videos' : 'Under 10 min')}</button>)}
         </div>}

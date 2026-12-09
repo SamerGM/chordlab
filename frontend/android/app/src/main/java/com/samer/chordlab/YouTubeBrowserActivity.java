@@ -14,13 +14,31 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
-/** YouTube inside Chord Lab: browse and search normally, then tap "Get chords of this video". */
+/** YouTube or SoundCloud inside Chord Lab: browse and search normally, then tap "Get chords". */
 public class YouTubeBrowserActivity extends Activity {
     private WebView web;
     private Button fab;
     private String current = "";
+    private boolean sc = false;
 
     static boolean isVideo(String u) { return u != null && (u.contains("watch?v=") || u.contains("/shorts/") || u.contains("youtu.be/")); }
+
+    private static final java.util.Set<String> SC_RESERVED = new java.util.HashSet<>(java.util.Arrays.asList(
+        "search", "discover", "you", "stream", "upload", "charts", "stations", "pages", "settings", "messages", "notifications",
+        "people", "tags", "popular", "terms-of-use", "mobile", "signin", "login", "feed", "home", "jobs", "imprint", "creators", "artists", "playlists"));
+    /** A single SoundCloud track: soundcloud.com/<artist>/<track> (not sets, likes, reposts...). */
+    static boolean isTrack(String u) {
+        if (u == null) return false;
+        try {
+            android.net.Uri x = android.net.Uri.parse(u);
+            String h = x.getHost() == null ? "" : x.getHost();
+            if (!h.endsWith("soundcloud.com")) return false;
+            java.util.List<String> p = x.getPathSegments();
+            if (p.size() != 2 || SC_RESERVED.contains(p.get(0))) return false;
+            String t = p.get(1);
+            return !(t.equals("sets") || t.equals("likes") || t.equals("reposts") || t.equals("tracks") || t.equals("albums") || t.equals("popular-tracks") || t.equals("followers") || t.equals("following") || t.equals("comments"));
+        } catch (Exception e) { return false; }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -40,7 +58,8 @@ public class YouTubeBrowserActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
         fab = new Button(this);
-        fab.setText("♪  Get chords of this video");
+        sc = "soundcloud".equals(getIntent().getStringExtra("site"));
+        fab.setText(sc ? "♪  Get chords of this song" : "♪  Get chords of this video");
         fab.setAllCaps(false);
         fab.setTextColor(Color.parseColor("#1A1206"));
         fab.setTextSize(16);
@@ -56,6 +75,16 @@ public class YouTubeBrowserActivity extends Activity {
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> {
             Intent r = new Intent();
+            if (sc) {
+                android.net.Uri x = android.net.Uri.parse(current);
+                r.putExtra("url", "https://soundcloud.com" + x.getPath());
+                String tt = web.getTitle() == null ? "" : web.getTitle();
+                int bar = tt.indexOf(" | ");
+                tt = bar > 0 ? tt.substring(0, bar) : tt;
+                if (tt.startsWith("Stream ")) tt = tt.substring(7);
+                r.putExtra("title", tt);
+                setResult(RESULT_OK, r); finish(); return;
+            }
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:youtu\\.be/|[?&]v=|/shorts/|/live/)([A-Za-z0-9_-]{11})").matcher(current);
             r.putExtra("url", m.find() ? "https://www.youtube.com/watch?v=" + m.group(1) : current);
             r.putExtra("title", web.getTitle() == null ? "" : web.getTitle().replace(" - YouTube", ""));
@@ -64,12 +93,14 @@ public class YouTubeBrowserActivity extends Activity {
         });
         setContentView(root);
         String q = getIntent().getStringExtra("query");
-        web.loadUrl(q == null || q.isEmpty() ? "https://m.youtube.com/" : "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q));
+        boolean none = q == null || q.isEmpty();
+        if (sc) web.loadUrl(none ? "https://m.soundcloud.com/" : "https://m.soundcloud.com/search?q=" + android.net.Uri.encode(q));
+        else web.loadUrl(none ? "https://m.youtube.com/" : "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q));
     }
 
     private void update(String url) {
         current = url;
-        fab.setVisibility(isVideo(url) ? View.VISIBLE : View.GONE);
+        fab.setVisibility((sc ? isTrack(url) : isVideo(url)) ? View.VISIBLE : View.GONE);
     }
 
     @Override

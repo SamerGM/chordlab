@@ -149,6 +149,7 @@ public class LinkImportPlugin extends Plugin {
     public void browse(PluginCall call) {
         Intent i = new Intent(getContext(), YouTubeBrowserActivity.class);
         i.putExtra("query", call.getString("query", ""));
+        i.putExtra("site", call.getString("site", "youtube"));
         startActivityForResult(call, i, "browseResult");
     }
 
