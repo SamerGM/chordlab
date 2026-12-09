@@ -97,7 +97,7 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
   const [sites, setSites] = useState(false)
   const [askSkip, setAskSkip] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const openSong = () => location.replace(`#/song/${id}?autoplay=1`)
+  const openSong = (check = false) => location.replace(`#/song/${id}?autoplay=1${check ? '&check=1' : ''}`)
 
   useEffect(() => { getAnalysis(id).then(setA).catch((e) => setErr(e.message)) }, [id])
   useEffect(() => {
@@ -124,7 +124,7 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
       }
       await api(`/api/songs/${id}/lyrics/confirm`, { method: 'POST' }).catch(() => {})
       clearLyricsSearch(id)
-      openSong()
+      openSong(true)
     } catch (e: any) { setErr(e.message); setBusy(false) }
   }
   const skip = () => { localStorage.setItem('chordlab.skipCheck.' + id, '1'); openSong() }
@@ -139,7 +139,7 @@ export function ConfirmLyricsPage({ id }: { id: string }) {
   }
 
   if (add !== null && a) return <AddLyrics a={a} initial={add} onClose={() => setAdd(null)}
-    onChanged={async () => { await api(`/api/songs/${id}/lyrics/confirm`, { method: 'POST' }).catch(() => {}); clearLyricsSearch(id); openSong() }} />
+    onChanged={async () => { await api(`/api/songs/${id}/lyrics/confirm`, { method: 'POST' }).catch(() => {}); clearLyricsSearch(id); openSong(true) }} />
 
   const best = cands[pick]
   const others = cands.map((c, i) => ({ c, i })).filter(({ i }) => i !== pick)

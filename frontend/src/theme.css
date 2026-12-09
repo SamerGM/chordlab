@@ -872,3 +872,13 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .cl-box-btns .n-btn { height: 40px; padding: 0 14px; border-radius: 12px; }
 .cl-box-btns .del { color: #FF8A8A; }
 .cl-tag.ed { background: #152230; color: #7CC4FF; }
+
+/* chord locks in Check the song */
+.ly-lockline { display: flex; align-items: center; gap: 8px; background: #161D2E; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.ly-lk { font-size: 15px; } .ly-lk.big { font-size: 26px; }
+.ly-ch.open { outline: 2px solid var(--accent); outline-offset: 1px; background: #2A2212; }
+.ly-locked { display: flex; align-items: center; gap: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.ly-sheetch { font-size: 22px; font-weight: 800; color: var(--accent); }
+.ly-move { display: flex; gap: 10px; }
+.ly-move button { flex: 1; min-width: 0; justify-content: space-between; gap: 8px; height: 50px; border-radius: 14px; font-size: 15px; font-weight: 600; padding: 0 14px; }
+.ly-move .ar { font-size: 20px; color: var(--accent); flex: none; }

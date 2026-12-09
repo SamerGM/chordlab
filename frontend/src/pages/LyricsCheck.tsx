@@ -40,6 +40,7 @@ export function CheckSong({ a, segs, shown, nm, time, playing, seek, toggle, onC
 }) {
   const [mode, setMode] = useState<'' | 'find' | 'add' | 'full'>('')
   const [quick, setQuick] = useState<number | null>(null)
+  const [unlocked, setUnlocked] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const lines = useMemo(() => buildLines(a, segs), [a, segs])
   const words = useMemo(() => (a.lyrics?.lines || []).flatMap((l) => l.words), [a.lyrics])
@@ -66,6 +67,33 @@ export function CheckSong({ a, segs, shown, nm, time, playing, seek, toggle, onC
       onChanged()
     } finally { setBusy(false); setQuick(null) }
   }
+  const flatWords = useMemo(() => lines.flatMap((l) => l.words), [lines])
+  /** Move a chord onto the previous / next sung word (its start time becomes that word's start). */
+  const moveTarget = (segIdx: number, dir: -1 | 1) => {
+    const wi = flatWords.findIndex((w) => w.segIdx === segIdx)
+    const tg = wi >= 0 ? flatWords[wi + dir] : undefined
+    if (!tg) return { ok: false, why: t('No word') } as const
+    if (tg.chord) return { ok: false, why: t('Has a chord') } as const
+    const sg = segs[segIdx], prev = segs[segIdx - 1]
+    if (prev && tg.start <= prev.start + 0.05) return { ok: false, why: t('Has a chord') } as const
+    if (tg.start >= sg.end - 0.05) return { ok: false, why: t('Has a chord') } as const
+    return { ok: true, word: tg.word, start: tg.start } as const
+  }
+  const moveChord = async (segIdx: number, dir: -1 | 1) => {
+    const m = moveTarget(segIdx, dir)
+    if (!m.ok) return
+    setBusy(true)
+    try {
+      const sg = segs[segIdx]
+      const base = a.chords.map((x) => ({ start: x.start, end: x.end, label: x.label }))
+      const k = base.findIndex((x) => Math.abs(x.start - sg.start) < 0.05)
+      if (k < 0) { alert(t('Switch to the Pro level (★★★★) to move this chord.')); return }
+      base[k].start = m.start
+      if (k > 0) base[k - 1].end = m.start
+      await api(`/api/songs/${a.id}/chords`, { method: 'PUT', body: JSON.stringify({ chords: base, note: 'moved in Check the song' }) })
+      onChanged()
+    } finally { setBusy(false) }
+  }
   const confirm = async () => { await api(`/api/songs/${a.id}/lyrics/confirm`, { method: 'POST' }).catch(() => {}); onChanged(); onClose() }
 
   if (mode === 'find') return <FindLyrics a={a} onClose={() => setMode('')} onChanged={() => { onChanged(); setMode('') }} onManual={() => setMode('add')} />
@@ -88,6 +116,8 @@ export function CheckSong({ a, segs, shown, nm, time, playing, seek, toggle, onC
       <button className="n-btn" onClick={() => setMode('find')}><I.search style={{ width: 16 }} /> {t('Find lyrics')}</button>
       <button className="n-btn" onClick={() => setMode('add')}>{t('Paste / import')}</button>
     </div>
+    <div className="ly-lockline"><span className="ly-lk">🔒</span><span className="n-grow">{t('Chords are locked in place. Tap a chord to unlock it, move it or change it.')}</span>
+      {unlocked.size > 0 && <button className="n-chipbtn" onClick={() => setUnlocked(new Set())}>{t('Lock all')}</button>}</div>
     {(unsureC > 0 || unsureW > 0) && <div className="ly-legend">
       {unsureC > 0 && <span><i className="dash" /> {unsureC} {t('unsure chords')}</span>}
       {unsureW > 0 && <span><i className="dot" /> {unsureW} {t('unsure words')}</span>}
@@ -99,21 +129,26 @@ export function CheckSong({ a, segs, shown, nm, time, playing, seek, toggle, onC
     </div> : <div className="ly-check" dir={isArabicSong(a) ? 'rtl' : 'ltr'}>
       {lines.map((ln, k) => <div key={k} className={'ly-cline' + (k === cur ? ' now' : '')}>
         {ln.section && <div className="n-section-label" dir="auto">{sectionName(ln.section)}</div>}
-        {ln.inst ? <div className="ly-inst">{ln.inst.map((c, j) => <button key={j} className={'ly-ch' + ((segs[c.segIdx]?.confidence ?? 1) < UNSURE_CHORD ? ' unsure' : '')} onClick={() => (chordsLocked ? alert(t('Chords are locked. Unlock them in the lyrics screen to change them.')) : setQuick(c.segIdx))}><bdi>{nm(c.label)}</bdi></button>)}</div>
+        {ln.inst ? <div className="ly-inst">{ln.inst.map((c, j) => <button key={j} className={'ly-ch' + ((segs[c.segIdx]?.confidence ?? 1) < UNSURE_CHORD ? ' unsure' : '') + (unlocked.has(c.segIdx) ? ' open' : '')} onClick={() => setQuick(c.segIdx)}><bdi>{nm(c.label)}</bdi></button>)}</div>
           : <div className="ly-words">{ln.words.map((w, j) => {
             const raw = wordAt(w.start)
             return <span key={j} className="ly-w">
-              {w.chord ? <button className={'ly-ch' + ((segs[w.segIdx]?.confidence ?? 1) < UNSURE_CHORD ? ' unsure' : '')} onClick={() => (chordsLocked ? alert(t('Chords are locked. Unlock them in the lyrics screen to change them.')) : setQuick(w.segIdx))}><bdi>{nm(w.chord)}</bdi></button> : <span className="ly-ch none" />}
+              {w.chord ? <button className={'ly-ch' + ((segs[w.segIdx]?.confidence ?? 1) < UNSURE_CHORD ? ' unsure' : '') + (unlocked.has(w.segIdx) ? ' open' : '')} onClick={() => setQuick(w.segIdx)}><bdi>{nm(w.chord)}</bdi></button> : <span className="ly-ch none" />}
               <span className={'t' + (raw && unsureWord(raw) ? ' unsure' : '') + (time >= w.start && k === cur ? ' sung' : '')} onClick={() => seek(w.start)}>{w.word}</span>
             </span>
           })}</div>}
       </div>)}
     </div>}
-    {quick !== null && segs[quick] && <QuickChord seg={segs[quick]} shown={shown} busy={busy} onClose={() => setQuick(null)} onPick={(l) => setChord(quick, l)} />}
+    {quick !== null && segs[quick] && <QuickChord seg={segs[quick]} shown={shown} busy={busy} onClose={() => setQuick(null)} onPick={(l) => setChord(quick, l)}
+      locked={!unlocked.has(quick)} rtl={isArabicSong(a)} word={flatWords.find((w) => w.segIdx === quick)?.word}
+      onLock={(on) => { const n = new Set(unlocked); if (on) n.delete(quick); else n.add(quick); setUnlocked(n) }}
+      prev={moveTarget(quick, -1)} next={moveTarget(quick, 1)} onMove={(d) => moveChord(quick, d)} />}
   </Overlay>
 }
 
-function QuickChord({ seg, shown, busy, onPick, onClose }: { seg: Seg; shown: (l: string) => string; busy: boolean; onPick: (l: string) => void; onClose: () => void }) {
+type MoveT = { ok: boolean; word?: string; why?: string }
+function QuickChord({ seg, shown, busy, onPick, onClose, locked = false, rtl = false, word, onLock, prev, next, onMove }: { seg: Seg; shown: (l: string) => string; busy: boolean; onPick: (l: string) => void; onClose: () => void
+  locked?: boolean; rtl?: boolean; word?: string; onLock?: (on: boolean) => void; prev?: MoveT; next?: MoveT; onMove?: (d: -1 | 1) => void }) {
   const now = shown(seg.label)
   const c = safeParse(now)
   const [root, setRoot] = useState(c?.root ?? 0)
@@ -122,13 +157,26 @@ function QuickChord({ seg, shown, busy, onPick, onClose }: { seg: Seg; shown: (l
   const cands = (seg.candidates || []).map((x) => ({ l: shown(x.label), p: x.p })).filter((x) => x.l !== 'N' && x.l !== now).slice(0, 4)
   const QS: [string, string][] = [['maj', ''], ['min', 'm'], ['7', '7'], ['min7', 'm7'], ['maj7', 'maj7'], ['sus4', 'sus4'], ['sus2', 'sus2'], ['add9', 'add9'], ['dim', 'dim']]
   return <div className="n-scrim" onClick={onClose}><div className="n-sheetbox" onClick={(e) => e.stopPropagation()}>
-    <div className="grab" /><h3>{t('Change chord')} <span className="n-muted" style={{ marginInlineStart: 8 }}>{display(now)}</span></h3>
+    <div className="grab" /><h3><span className={'ly-sheetch'}>{display(now)}</span>{word && <span className="n-muted n-small" style={{ marginInlineStart: 10 }} dir="auto">{t('on')} «{word}»</span>}</h3>
+    {onLock && locked ? <div className="ly-locked">
+      <span className="ly-lk big">🔒</span>
+      <div className="n-grow"><b>{t('Locked in place')}</b><div className="n-small n-muted">{t('Unlock to move this chord or change it.')}</div></div>
+      <button className="primary n-btn" onClick={() => onLock(false)}>{t('Unlock')}</button>
+    </div> : <>
+    {onMove && <><div className="n-small n-muted" style={{ margin: '2px 0 6px' }}>{t('Move to another word')}</div>
+      <div className="ly-move" dir={rtl ? 'rtl' : 'ltr'}>
+        <button disabled={busy || !prev?.ok} onClick={() => onMove(-1)}><span className="ar">{rtl ? '→' : '←'}</span><span className="n-ell" dir="auto">{prev?.ok ? prev.word : (prev?.why || '')}</span></button>
+        <button disabled={busy || !next?.ok} onClick={() => onMove(1)}><span className="n-ell" dir="auto">{next?.ok ? next.word : (next?.why || '')}</span><span className="ar">{rtl ? '←' : '→'}</span></button>
+      </div></>}
+    <div className="n-small n-muted" style={{ margin: '12px 0 4px' }}>{t('Change the chord')}</div>
     {cands.length > 0 && <><div className="n-small n-muted">{t('The AI also heard')}</div>
       <div className="ly-cands">{cands.map((x) => <button key={x.l} disabled={busy} onClick={() => onPick(x.l)}><b>{display(x.l)}</b><span>{Math.round(x.p * 100)}%</span></button>)}</div></>}
     {!more ? <button className="n-btn block" style={{ marginTop: 10 }} onClick={() => setMore(true)}>{t('Other chord…')}</button> : <>
       <div className="ex-roots" style={{ marginTop: 10 }}>{SHARPS.map((n, i) => <button key={i} className={root === i ? 'on' : ''} onClick={() => setRoot(i)}>{n}</button>)}</div>
       <div className="ex-roots q">{QS.map(([k, s]) => <button key={k} className={q === k ? 'on' : ''} onClick={() => setQ(k)}>{s || t('major')}</button>)}</div>
       <button className="primary n-btn block" disabled={busy} onClick={() => onPick(toLabel({ root, quality: q, bass: null }))}>{t('Use')} {display(toLabel({ root, quality: q, bass: null }))}</button>
+    </>}
+    {onLock && <button className="n-btn block" style={{ marginTop: 10 }} onClick={() => { onLock(true); onClose() }}>🔒 {t('Lock it again')}</button>}
     </>}
   </div></div>
 }

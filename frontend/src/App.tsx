@@ -123,7 +123,7 @@ function AppInner() {
         {page === 'find' && <FindPage link={query.get('link') || undefined} />}
         {page === 'getting' && arg && <GettingPage key={arg} id={arg} />}
         {page === 'library' && <LibraryPage tab={query.get('tab') || undefined} />}
-        {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} />}
+        {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} check={query.get('check') === '1'} />}
         {page === 'classic' && arg && <div className="app"><SongPage key={arg} id={arg} /></div>}
         {page === 'export' && arg && <ExportPage key={route} songId={arg !== 'setlist' ? arg : undefined} setlistId={arg === 'setlist' ? arg2 : undefined} query={query} />}
         {page === 'lyrics' && arg && <ConfirmLyricsPage key={arg} id={arg} />}

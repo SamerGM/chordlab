@@ -31,7 +31,7 @@ const TYPES = ['', 'm', '7', 'm7', 'maj7', '6', 'sus4', 'sus2', 'add9', 'dim', '
 const SOLFEGE = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si']
 type Tab = 'chords' | 'sheet' | 'stems'
 
-export default function Song2({ id, autoplay }: { id: string; autoplay: boolean }) {
+export default function Song2({ id, autoplay, check = false }: { id: string; autoplay: boolean; check?: boolean }) {
   const st = useSettings()
   const [a, setA] = useState<Analysis | null>(null)
   const [err, setErr] = useState('')
@@ -62,7 +62,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const [showVideo, setShowVideo0] = useState(() => !!useSettings.getState().videoOn?.[id])
   const setShowVideo = (v: boolean) => { setShowVideo0(v); const s0 = useSettings.getState(); s0.set({ videoOn: { ...(s0.videoOn || {}), [id]: v } }) }
   const [picker, setPicker] = useState(false)
-  const [lyOv, setLyOv] = useState<'' | 'check' | 'full'>('')
+  const [lyOv, setLyOv] = useState<'' | 'check' | 'full'>(check ? 'check' : '')
   const [sheetKind, setSheetKind] = useState<'shapes' | 'keychart' | 'notes'>('shapes')
   const [gradual, setGradual] = useState<{ on: boolean; target: number; step: number }>({ on: false, target: 1, step: 0.05 })
   const prevT = useRef(0)
