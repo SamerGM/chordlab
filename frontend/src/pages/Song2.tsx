@@ -66,6 +66,7 @@ export default function Song2({ id, autoplay }: { id: string; autoplay: boolean 
   const flats = useFlats(a?.flats ?? false)
   const songView: SongView | '' = st.songViews[id] || (st.rememberView ? st.songView : '')
 
+  useEffect(() => { document.body.classList.toggle('n-hidenav', playing); return () => document.body.classList.remove('n-hidenav') }, [playing])
   const refresh = useCallback(() => getAnalysis(id).then(setA).catch((e) => setErr(e.message)), [id])
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => {

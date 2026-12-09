@@ -748,3 +748,8 @@ button.n-mbpm { justify-content: center; }
 .n-mring-dots { display: flex; gap: 8px; }
 .n-mring-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2A3348; }
 .n-mring-dots i.on { background: var(--accent); }
+
+/* song playing: bar slides away, player drops to the bottom */
+.n-nav, .n-dock { transition: transform .25s ease, bottom .25s ease; }
+body.n-hidenav .n-nav { transform: translateY(100%); pointer-events: none; }
+body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
