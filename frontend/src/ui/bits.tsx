@@ -102,12 +102,17 @@ export function franco(text: string): string {
 
 export const isArabic = (s: string) => /[؀-ۿ]/.test(s)
 
+/** Centered Cancel / Confirm pop-up. */
+export function Confirm({ icon, tone = '', title, text, onYes, onNo }: { icon?: any; tone?: string; title: string; text: string; onYes: () => void; onNo: () => void }) {
+  return <div className="n-scrim n-confirm-wrap" onClick={onNo}><div className="n-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    {icon && <div className={'n-confirm-ic ' + tone}>{icon}</div>}
+    <h3>{title}</h3>
+    <p>{text}</p>
+    <div className="n-confirm-btns"><button onClick={onNo}>{t('Cancel')}</button><button className="primary" onClick={onYes}>{t('Confirm')}</button></div>
+  </div></div>
+}
+const YtMark = () => <svg viewBox="0 0 28 20" width="34" height="24" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
 /** Asks before turning the video on: it takes room at the top of the song screen. */
 export function ConfirmVideo({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
-  return <div className="n-scrim n-confirm-wrap" onClick={onNo}><div className="n-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-    <div className="n-confirm-ic"><svg viewBox="0 0 28 20" width="34" height="24" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg></div>
-    <h3>{t('Show the video?')}</h3>
-    <p>{t('The video takes space at the top of the song screen, so the chords and buttons get smaller. It also needs internet.')}</p>
-    <div className="n-confirm-btns"><button onClick={onNo}>{t('Cancel')}</button><button className="primary" onClick={onYes}>{t('Show video')}</button></div>
-  </div></div>
+  return <Confirm icon={<YtMark />} title={t('Show the video?')} text={t('The video takes space at the top of the song screen, so the chords and buttons get smaller. It also needs internet.')} onYes={onYes} onNo={onNo} />
 }

@@ -7,7 +7,7 @@ import { display } from '../chords'
 import { t } from '../i18n'
 import { useSettings } from '../store'
 import { I } from '../ui/icons'
-import { ConfirmVideo } from '../ui/bits'
+import { Confirm, ConfirmVideo } from '../ui/bits'
 import { ytId } from './Home2'
 import { httpGet } from '../lyricsSources'
 
@@ -17,7 +17,10 @@ const fmtViews = (n?: number | null) => (!n ? '' : n >= 1e6 ? `${(n / 1e6).toFix
 const srcOf = (u: string): string => /soundcloud/.test(u) ? 'SoundCloud' : /youtu/.test(u) ? 'YouTube' : /bandcamp/.test(u) ? 'Bandcamp' : /drive\.google/.test(u) ? 'Google Drive' : (() => { try { return new URL(u.startsWith('http') ? u : 'https://' + u).hostname.replace(/^www\./, '') } catch { return t('Link') } })()
 
 /** Pending link import, started on the "Getting the chords" screen. */
-let pending: { url: string; title: string; thumb: string | null; video: boolean; showVideo?: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
+/** The on-phone vocals/music splitter (item 10). The toggle shows once it is in. */
+export const SPLIT_READY = false
+
+let pending: { url: string; title: string; thumb: string | null; video: boolean; showVideo?: boolean; splitAudio?: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
 
 const YtLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 28 20" className={className} aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
 const ScLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 32 16" className={className} aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
@@ -148,16 +151,19 @@ export function FindPage({ link }: { link?: string } = {}) {
 
 function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
   const s = useSettings()
-  const [lyrics, setLyrics] = useState(s.getLyrics)
+  const [lyrics, setLyrics] = useState(true)
   const [showVid, setShowVid] = useState(false)
   const [askVid, setAskVid] = useState(false)
+  const [askLy, setAskLy] = useState(false)
+  const [splitAudio, setSplitAudio] = useState(false)
+  const [askSplit, setAskSplit] = useState(false)
   const [split, setSplit] = useState<'off' | 'quick' | 'full'>(s.split || 'off')
   const [desk, setDesk] = useState<{ stems: boolean; full: boolean } | null>(null)
   useEffect(() => { if (onDevice()) { setDesk({ stems: false, full: false }); return } api<any>('/api/health').then((h) => setDesk({ stems: !!h.models?.stems, full: !!h.models?.advanced_stems })).catch(() => setDesk({ stems: false, full: false })) }, [])
   const y = ytId(hit.url)
   const go = () => {
     s.set({ getLyrics: lyrics, split })
-    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video: false, showVideo: !!y && showVid, lyrics, split: desk?.stems ? split : 'off' }
+    pending = { url: hit.url, title: hit.title, thumb: hit.thumbnail, video: false, showVideo: !!y && showVid, splitAudio, lyrics, split: desk?.stems ? split : 'off' }
     location.hash = '#/getting/new'
   }
   return (
@@ -169,8 +175,9 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       <h2 style={{ fontSize: 19, margin: '14px 2px 4px' }} dir="auto">{hit.title || hit.url}</h2>
       <div className="n-small n-muted" style={{ margin: '0 2px 10px' }} dir="auto">{[hit.channel, hit.duration ? fmtTime(hit.duration) : ''].filter(Boolean).join(' · ')}</div>
       <div className="card" style={{ padding: '2px 14px' }}>
+        <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => lyrics ? setAskLy(true) : setLyrics(true)} /></div>
         {y && <div className="n-toggle"><span className="n-grow">{t('Show the video')}<div className="n-small n-muted">{t('Plays the YouTube video in sync with the chords (needs internet)')}</div></span><button className={'n-switch' + (showVid ? ' on' : '')} onClick={() => showVid ? setShowVid(false) : setAskVid(true)} /></div>}
-        <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => setLyrics(!lyrics)} /></div>
+        {SPLIT_READY && <div className="n-toggle"><span className="n-grow">{t('Split vocals and music')}<div className="n-small n-muted">{t('Music only / Vocals only with faders · takes up to ~3 min longer')}</div></span><button className={'n-switch' + (splitAudio ? ' on' : '')} onClick={() => splitAudio ? setSplitAudio(false) : setAskSplit(true)} /></div>}
         {desk?.stems &&         <div className="n-toggle" style={{ flexWrap: 'wrap' }}><span className="n-grow">{t('Split instruments')}<div className="n-small n-muted">{!desk ? '…' : !desk.stems ? t('Needs Chord Lab on your laptop — connect it in Settings') : split === 'full' ? t('Lead vocal, backing vocals, drums, bass, guitar, piano, other') : split === 'quick' ? t('Vocals, drums, bass, other — best while charging') : t('Practise with parts muted or solo')}</div></span>
           <div className="n-seg" style={{ width: '100%', marginTop: 6 }}>
             <button className={split === 'off' ? 'on acc' : ''} onClick={() => setSplit('off')}>{t('Off')}</button>
@@ -178,8 +185,10 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
             {desk?.full && <button className={split === 'full' ? 'on acc' : ''} onClick={() => setSplit('full')}>{t('Full · 7 parts')}</button>}
           </div></div>}
       </div>
+      {askLy && <Confirm icon={<I.sheet style={{ width: 28 }} />} tone="ly" title={t('Turn off lyrics?')} text={t('The chords and the lyrics will not be linked together, so you will see the chords only. You can still add lyrics later.')} onYes={() => { setLyrics(false); setAskLy(false) }} onNo={() => setAskLy(false)} />}
+      {askSplit && <Confirm icon={<I.mix style={{ width: 28 }} />} tone="sp" title={t('Split vocals and music?')} text={t('Getting the song will take longer, up to about 3 more minutes. The first time also downloads the splitter (about 30 MB).')} onYes={() => { setSplitAudio(true); setAskSplit(false) }} onNo={() => setAskSplit(false)} />}
       {askVid && <ConfirmVideo onYes={() => { setShowVid(true); setAskVid(false) }} onNo={() => setAskVid(false)} />}
-      <button className="primary n-btn block" style={{ marginTop: 16 }} onClick={go}>{t('Get chords')} <span style={{ opacity: .7, fontWeight: 500 }}>· ~1 {t('min')}</span></button>
+      <button className="primary n-btn block" style={{ marginTop: 16 }} onClick={go}>{t('Get chords')} <span style={{ opacity: .7, fontWeight: 500 }}>· ~{splitAudio ? '2–4' : '1'} {t('min')}</span></button>
     </div>
   )
 }

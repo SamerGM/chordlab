@@ -805,3 +805,7 @@ body.n-hidenav .n-dock { bottom: 0; padding-bottom: calc(8px + var(--safe-b)); }
 .n-confirm p { margin: 0 0 18px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 .n-confirm-btns { display: flex; gap: 10px; }
 .n-confirm-btns button { flex: 1; justify-content: center; height: 48px; border-radius: 14px; font-weight: 700; font-size: 15px; }
+.n-confirm-ic.ly { background: #1E1A12; color: var(--accent); font-size: 26px; font-weight: 800; }
+.n-confirm-ic.sp { background: #152230; color: #7CC4FF; }
+.n-confirm-ic svg { flex: none; }
+.n-confirm-ic.ly svg, .n-confirm-ic.sp svg { width: 28px; height: 28px; }
