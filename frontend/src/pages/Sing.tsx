@@ -9,6 +9,7 @@ import { LiveChordDetector } from '../audio/detect'
 import { DRUM_CH, getSynth, GM } from '../audio/synth'
 import { MicInput, mpm } from '../audio/tuner'
 import { useSettings } from '../store'
+import { NowBadge } from '../components/Views2'
 
 const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
 const KK_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
@@ -75,7 +76,7 @@ export function SingPage() {
   )
 }
 
-export function LiveSing() {
+export function LiveSing({ inst }: { inst?: 'guitar' | 'piano' | 'bass' } = {}) {
   const s = useSettings()
   const [on, setOn] = useState(false)
   const [note, setNote] = useState<{ midi: number; cents: number } | null>(null)
@@ -192,6 +193,7 @@ export function LiveSing() {
         <div className="sg-box"><span>{t('Key')}</span><b>{haveKey ? `${display(names[key.root], flats)}${key.minor ? 'm' : ''}` : '…'}</b><small>{haveKey ? `${t(key.minor ? 'minor' : 'major')} · ${Math.min(100, Math.round(key.margin * 400 + key.score * 50))}%` : t('listening…')}</small></div>
         <div className="sg-box now"><span>{t('Chord that fits')}</span><b>{chord ? display(chord, flats) : '–'}</b><small>{alts.length ? `${t('or')} ${alts.map((x) => display(x, flats)).join(' · ')}` : instr && instChord ? `${t('Instrument')}: ${display(instChord, flats)}` : ' '}</small></div>
       </div>
+      {inst && chord && <div className="sg-shape"><NowBadge chord={chord} inst={inst} size={120} /></div>}
       <canvas ref={canvas} width={900} height={220} className="sg-trace" />
       {haveKey && <div className="sg-scale">{scale.map((pc, i) => <span key={i} className={i === 0 ? 'tonic' : ''}>{display(names[pc], flats)}</span>)}</div>}
       {haveKey && <><div className="n-h2">{t('Chords in this key')}</div><div className="sg-chords">{keyChords(key.root, key.minor).map((c, i) => <span key={i} className={names[c.root] + c.q === chord ? 'on' : ''}>{display(names[c.root] + c.q, flats)}</span>)}</div></>}

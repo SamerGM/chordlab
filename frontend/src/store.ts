@@ -47,6 +47,7 @@ export interface Settings {
   /** Play tab: last chosen sound per instrument, and whether to skip the sound step */
   playSound: Record<string, string>
   playAlways: Record<string, boolean>
+  listenInst: string
   /** chord shapes: easiest first, or the alternative (barre / 1st inversion / nearest root) */
   shapeStyle: 'easy' | 'alt'
   /** v2 setup done (song view etc. asked once, also for existing users) */
@@ -66,13 +67,15 @@ function load(): Partial<Settings> {
     const v = JSON.parse(localStorage.getItem(KEY) || '{}')
     // v2: ask which view for every new song (an older "remember" choice no longer skips it)
     if (!v.askView2) { v.rememberView = false; v.askView2 = true }
+    // v16: lyrics always show in the song's own language, chord colours always on
+    v.arLyrics = 'ar'; v.enLyrics = 'en'; v.chordColors = true; v.role = 'musician'
     return v
   } catch { return {} }
 }
 
 export const useSettings = create<Settings>((set, get) => ({
   token: '', chordColors: true, autoScroll: true, lang: (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'), notation: 'letters', server: '', sheetTheme: 'dark', sheetFont: 22, instrument: 'guitar', tuning: 'standard', level: 'advanced', flatsOverride: 'auto', leftHanded: false, a4: 440, engine: 'auto', deviceLyrics: true, lyricsLanguage: 'auto',
-  onboarded: false, role: 'musician', songView: '', rememberView: false, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar+franco', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {}, playSound: {}, playAlways: {}, shapeStyle: 'easy', setup2: false,
+  onboarded: false, role: 'musician', songView: '', rememberView: false, songViews: {}, diagramStrip: true, recentSearches: [], keepVideo: true, getLyrics: true, split: 'off', arLyrics: 'ar', enLyrics: 'en', lyricsOn: true, countdown: 'beats', opened: {}, pinned: [], shapePick: {}, videoOn: {}, playSound: {}, playAlways: {}, listenInst: '', shapeStyle: 'easy', setup2: false,
   ...load(),
   set: (p) => {
     set(p)

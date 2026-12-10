@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { StartBtn } from './Onboarding'
 import { getAnalysis, importLink, isNative, searchSongs, SearchHit, api, canonicalLink } from '../api'
 import { onDevice } from '../engine/client'
 import { fmtTime } from '../chords'
@@ -22,13 +23,13 @@ export const SPLIT_READY = false
 
 let pending: { url: string; title: string; thumb: string | null; video: boolean; showVideo?: boolean; splitAudio?: boolean; lyrics: boolean; split?: 'off' | 'quick' | 'full' } | null = null
 
-const YtLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 28 20" className={className} aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
-const ScLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 32 16" className={className} aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
+export const YtLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 28 20" className={className} aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#FF0033" /><path d="M11.2 5.8 18.6 10l-7.4 4.2z" fill="#fff" /></svg>
+export const ScLogo = ({ className = 'fd-logo' }: { className?: string }) => <svg viewBox="0 0 32 16" className={className} aria-hidden="true"><g fill="#FF5500"><rect x="0" y="9" width="1.6" height="6" rx=".8" /><rect x="3" y="7" width="1.6" height="8" rx=".8" /><rect x="6" y="5" width="1.6" height="10" rx=".8" /><rect x="9" y="3.5" width="1.6" height="11.5" rx=".8" /><path d="M12 2.6A7 7 0 0 1 24.4 6.4 4.4 4.4 0 1 1 27.6 15H12z" /></g></svg>
 const fullUrl = (v: string) => v.startsWith('http') ? v : 'https://' + v
 const hitSrc = (h: SearchHit): Src | 'other' => /soundcloud/i.test(h.source || h.url) ? 'soundcloud' : /youtu/i.test(h.source || h.url) ? 'youtube' : 'other'
 
 /** Title, channel and picture of a pasted link (YouTube / SoundCloud oEmbed). */
-async function linkInfo(u: string): Promise<Partial<SearchHit>> {
+export async function linkInfo(u: string): Promise<Partial<SearchHit>> {
   const sc = /soundcloud/i.test(u)
   if (!sc && !ytId(u)) return {}
   const api = sc ? `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(u)}` : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(canonicalLink(u))}`
@@ -40,7 +41,7 @@ async function linkInfo(u: string): Promise<Partial<SearchHit>> {
   return { title, channel: j.author_name || '', thumbnail: sc ? (j.thumbnail_url || null) : undefined }
 }
 
-export function FindPage({ link }: { link?: string } = {}) {
+export function FindPage({ link, site: fromHome }: { link?: string; site?: string } = {}) {
   const s = useSettings()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
@@ -55,6 +56,8 @@ export function FindPage({ link }: { link?: string } = {}) {
 
   const asHit = (v: string): SearchHit => { const u = fullUrl(v.trim()); const sc = /soundcloud/i.test(u); return { url: sc ? u : (ytId(u) ? canonicalLink(u) : u), title: '', channel: '', duration: null, views: null, thumbnail: ytId(u) ? `https://i.ytimg.com/vi/${ytId(u)}/hqdefault.jpg` : null, source: sc ? 'soundcloud' : ytId(u) ? 'youtube' : srcOf(u) } }
   useEffect(() => { if (link) run(link) }, [link])
+  // Home cards open the site straight away on the phone
+  useEffect(() => { if (fromHome === 'youtube' || fromHome === 'soundcloud') browse(fromHome) }, [fromHome])
   useEffect(() => {
     navigator.clipboard?.readText?.().then((x) => { if (isLink(x || '')) setClip(x.trim()) }).catch(() => {})
   }, [])
@@ -86,8 +89,9 @@ export function FindPage({ link }: { link?: string } = {}) {
     const P = registerPlugin<any>('LinkImport')
     const r = await P.browse({ query: isLink(q) ? '' : q.trim(), site })
     if (r?.url) setPick({ ...asHit(r.url), title: r.title || '', channel: site === 'youtube' ? 'YouTube' : 'SoundCloud' })
+    else if (fromHome) location.replace('#/') // opened from Home and closed without a pick → back to Home
   }
-  if (pick) return <Preview hit={pick} onBack={() => setPick(null)} />
+  if (pick) return <Preview hit={pick} onBack={() => { if (link || (fromHome && isNative())) location.hash = '#/'; else setPick(null) }} />
 
   const okLen = (h: SearchHit) => hitSrc(h) !== 'youtube' || (filter === 'all' ? true : filter === 'short' ? (h.duration || 0) < 600 : !h.duration || (h.duration >= 60 && h.duration < 900))
   const shown = (hits || []).filter((h) => (show === 'all' || hitSrc(h) === show) && okLen(h))
@@ -168,12 +172,12 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
   }
   return (
     <div className="n-page">
-      <div className="n-top"><button className="n-iconbtn" onClick={onBack} aria-label={t('Back')}><I.back /></button><h1 className="n-ell">{srcOf(hit.url)}</h1></div>
+      <div className="n-top"><button className="n-iconbtn" onClick={onBack} aria-label={t('Back')}><I.back /></button><h1 className="n-ell">{t('Check the song')}</h1></div>
       <div className="n-video" style={hit.thumbnail ? { backgroundImage: `url(${hit.thumbnail})` } : undefined}>
         {y && <iframe src={`https://www.youtube-nocookie.com/embed/${y}?playsinline=1`} allow="encrypted-media; picture-in-picture" allowFullScreen title={hit.title} />}
       </div>
       <h2 style={{ fontSize: 19, margin: '14px 2px 4px' }} dir="auto">{hit.title || hit.url}</h2>
-      <div className="n-small n-muted" style={{ margin: '0 2px 10px' }} dir="auto">{[hit.channel, hit.duration ? fmtTime(hit.duration) : ''].filter(Boolean).join(' · ')}</div>
+      <div className="n-small n-muted fd-src-line" style={{ margin: '0 2px 10px' }}>{hitSrc(hit) === 'soundcloud' ? <ScLogo className="fd-mini" /> : hitSrc(hit) === 'youtube' ? <YtLogo className="fd-mini" /> : null}<b>{srcOf(hit.url)}</b><span dir="auto">{[hit.channel, hit.duration ? fmtTime(hit.duration) : ''].filter(Boolean).join(' · ')}</span></div>
       <div className="card" style={{ padding: '2px 14px' }}>
         <div className="n-toggle"><span className="n-grow">{t('Lyrics')}<div className="n-small n-muted">{t('Show chords on the words (takes a few extra minutes)')}</div></span><button className={'n-switch' + (lyrics ? ' on' : '')} onClick={() => lyrics ? setAskLy(true) : setLyrics(true)} /></div>
         {y && <div className="n-toggle"><span className="n-grow">{t('Show the video')}<div className="n-small n-muted">{t('Plays the YouTube video in sync with the chords (needs internet)')}</div></span><button className={'n-switch' + (showVid ? ' on' : '')} onClick={() => showVid ? setShowVid(false) : setAskVid(true)} /></div>}
@@ -188,7 +192,7 @@ function Preview({ hit, onBack }: { hit: SearchHit; onBack: () => void }) {
       {askLy && <Confirm icon={<svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><path d="M10 12h28a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H22l-8 7v-7h-4a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="none" stroke="#FFB547" strokeWidth="3" strokeLinejoin="round" /><path d="M14 20h20M14 26h12" stroke="#FFB547" strokeWidth="3" strokeLinecap="round" /><path d="M8 40 40 8" stroke="#1E1A12" strokeWidth="7" strokeLinecap="round" /><path d="M8 40 40 8" stroke="#FF6B6B" strokeWidth="3" strokeLinecap="round" /></svg>} tone="ly" title={t('Turn off lyrics?')} text={t('The chords and the lyrics will not be linked together, so you will see the chords only. You can still add lyrics later.')} onYes={() => { setLyrics(false); setAskLy(false) }} onNo={() => setAskLy(false)} />}
       {askSplit && <Confirm icon={<I.mix style={{ width: 28 }} />} tone="sp" title={t('Separate the vocals and the music?')} text={t('You will get two tracks, Music only and Vocals only, each with its own volume control. Enabling this option will take a little longer, maybe up to about 3 more minutes.')} onYes={() => { setSplitAudio(true); setAskSplit(false) }} onNo={() => setAskSplit(false)} />}
       {askVid && <ConfirmVideo onYes={() => { setShowVid(true); setAskVid(false) }} onNo={() => setAskVid(false)} />}
-      <button className="primary n-btn block" style={{ marginTop: 16 }} onClick={go}>{t('Get chords')} <span style={{ opacity: .7, fontWeight: 500 }}>· ~{splitAudio ? '2–4' : '1'} {t('min')}</span></button>
+      <StartBtn style={{ marginTop: 18 }} onClick={go} label={<>{t('Get chords')} <span style={{ opacity: .65, fontWeight: 500, fontSize: 15 }}>· ~{splitAudio ? '2–4' : '1'} {t('min')}</span></>} />
     </div>
   )
 }
@@ -250,7 +254,7 @@ export function GettingPage({ id: id0 }: { id: string }) {
   ;(a?.chords || []).forEach((c: any) => { if (c.label !== 'N' && !found.includes(c.label)) found.push(c.label) })
   return (
     <div className="n-page">
-      <div className="n-top"><a className="n-iconbtn btn" href="#/" aria-label={t('Home')}><I.back /></a><h1>{t('Getting the chords')}</h1></div>
+      <div className="n-top"><a className="n-iconbtn btn" href="#/" aria-label={t('Back')}><I.back /></a><h1>{t('Getting the chords')}</h1></div>
       <div className="n-row" style={{ margin: '8px 0 16px' }}>
         <span className="n-thumb wide" style={thumb ? { backgroundImage: `url(${thumb})` } : undefined} />
         <span className="n-grow"><b style={{ display: 'block' }} dir="auto" className="n-ell">{title || t('Your song')}</b><span className="n-small n-muted">{t('Starts playing when ready')}</span></span>
@@ -259,7 +263,7 @@ export function GettingPage({ id: id0 }: { id: string }) {
         <div className="n-bigpct">{Math.round(prog * 100)}%</div>
         <div className="n-progress" style={{ height: 6 }}><div style={{ width: `${prog * 100}%` }} /></div>
         <ul className="n-steps">{steps.map(([n, d, r]) => <li key={n} className={d ? 'done' : r ? 'run' : ''}><span className="dot">{d ? '✓' : ''}</span>{n}</li>)}
-          {stt.lyrics && <li className={done('lyrics') ? 'done' : 'run'}><span className="dot">{done('lyrics') ? '✓' : ''}</span>{t('Lyrics')}</li>}</ul>
+          {stt.lyrics && <li className={done('lyrics') ? 'done' : stt.lyrics.status === 'running' ? 'run' : ''}><span className="dot">{done('lyrics') ? '✓' : ''}</span>{t('Lyrics')}</li>}</ul>
         {found.length > 0 && <><div className="n-h2">{t('Found so far')}</div>
           <div className="n-chordrow">{found.slice(0, 12).map((c) => <span key={c} className={ccClass(c, 'n-chord')} style={ccStyle(c)}><bdi>{display(c)}</bdi></span>)}</div></>}
         <p className="n-small n-muted" style={{ marginTop: 20 }}>{t('You can leave this screen — the song will be in Recent songs.')}</p>

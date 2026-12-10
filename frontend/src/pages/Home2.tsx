@@ -8,6 +8,7 @@ import { I, Inst, INST_NAME, InstIcon } from '../ui/icons'
 import { SharedLyrics } from './LyricsCheck'
 import { TrimFile } from '../components/TrimFile'
 import { IMPORT_ACCEPT } from '../worshipImport'
+import { linkInfo, ScLogo, YtLogo } from './Find'
 
 export const ytId = (u = '') => (/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/)([A-Za-z0-9_-]{11})/.exec(u) || [])[1] || ''
 export const thumbOf = (r: { source_ref?: string; source_type?: string }) => { const y = ytId(r.source_ref); return y ? `https://i.ytimg.com/vi/${y}/mqdefault.jpg` : '' }
@@ -24,8 +25,8 @@ export function SongItem({ r, pinned }: { r: SongRow & { source_ref?: string }; 
   return (
     <a className="n-songrow" href={busy ? `#/getting/${r.id}` : `#/song/${r.id}`}>
       <span className="n-thumb" style={th ? { backgroundImage: `url(${th})` } : undefined}>{!th && (r.source_type === 'voice' ? <I.sing style={{ width: 24 }} /> : <I.file style={{ width: 24 }} />)}</span>
-      <span className="n-grow">
-        <span className="t n-ell" style={{ display: 'block' }} dir="auto">{r.title}</span>
+      <span className="n-grow" dir={/[\u0600-\u06FF]/.test(r.title) ? 'rtl' : 'ltr'} style={{ textAlign: 'start' }}>
+        <span className="t n-ell" style={{ display: 'block' }}>{r.title}</span>
         <span className="n-small n-muted n-ell" style={{ display: 'block' }}>{r.artist || (r.duration ? fmtTime(r.duration) : '')}</span>
         {busy && <span className="n-progress"><div style={{ width: `${Math.max(4, r.progress * 100)}%` }} /></span>}
         {r.state === 'error' && <span className="n-small" style={{ color: 'var(--err)' }}>{t('Could not get the chords')}</span>}
@@ -56,6 +57,17 @@ export function HomePage() {
       location.hash = `#/getting/${r.id}`
     } catch (e: any) { setErr(e.message) }
   }
+  const [ask, setAsk] = useState<{ site: 'youtube' | 'soundcloud'; url: string; title?: string; thumb?: string | null } | null>(null)
+  // YouTube / SoundCloud: a link you just copied is offered first, otherwise the site opens straight away
+  const openSite = async (site: 'youtube' | 'soundcloud') => {
+    let clip = ''
+    try { clip = ((await navigator.clipboard?.readText?.()) || '').trim() } catch { /* no clipboard access */ }
+    const ok = site === 'youtube' ? /(youtu\.be\/|youtube\.com\/(watch|shorts|live))/i.test(clip) : /soundcloud\.com\/[^/]+\/[^/?]+/i.test(clip)
+    if (!ok) { location.hash = `#/find?site=${site}`; return }
+    const y = ytId(clip)
+    setAsk({ site, url: clip, thumb: y ? `https://i.ytimg.com/vi/${y}/mqdefault.jpg` : null })
+    linkInfo(clip).then((x) => setAsk((a) => a && a.url === clip ? { ...a, title: x.title || a.title, thumb: x.thumbnail ?? a.thumb } : a)).catch(() => {})
+  }
   const inst = (['guitar', 'piano', 'bass'].includes(s.instrument) ? s.instrument : 'guitar') as Inst
   return (
     <div className="n-page">
@@ -65,24 +77,36 @@ export function HomePage() {
         <a className="n-iconbtn btn" href="#/settings" aria-label={t('Settings')}><I.settings /></a>
       </div>
       <div className="n-hero">{t('Get the chords of any song')}</div>
-      <div className="n-ways">
-        <a className="n-way main btn" href="#/find"><span className="wi"><I.youtube /></span><span><b style={{ display: 'block' }}>{t('YouTube and links')}</b><span>{t('Search YouTube or SoundCloud, or paste any link')}</span></span><span className="arrow">›</span></a>
-        <a className="n-way btn" href="#/live"><span className="wi" style={{ color: '#7DD3FC' }}><I.live /></span><b>{t('Listen & sing')}</b><span>{t('Chords from your instrument or voice')}</span></a>
+      <div className="n-ways hm-grid">
+        <button className="n-way" onClick={() => openSite('youtube')}><span className="wi"><YtLogo className="hm-logo" /></span><b>YouTube</b><span>{t('Search or paste a video link')}</span></button>
+        <button className="n-way" onClick={() => openSite('soundcloud')}><span className="wi"><ScLogo className="hm-logo" /></span><b>SoundCloud</b><span>{t('Search or paste a track link')}</span></button>
         <button className="n-way" onClick={() => file.current?.click()}><span className="wi" style={{ color: '#FDBA74' }}><I.file /></span><b>{t('My files')}</b><span>{t('Songs and videos on this phone')}</span></button>
-        <a className="n-way btn" href="#/sheets"><span className="wi" style={{ color: '#FFB547' }}><I.sheet /></span><b>{t('Chord sheets')}</b><span>{t('Write or paste lyrics with chords')}</span></a>
+        <a className="n-way btn" href="#/live"><span className="wi" style={{ color: '#7DD3FC' }}><I.live /></span><b>{t('Listen')}</b><span>{t('Chords from your instrument or voice')}</span></a>
       </div>
       <input ref={file} type="file" accept="audio/*,video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setPicked(f); e.target.value = '' }} />
       {picked && <TrimFile file={picked} onCancel={() => setPicked(null)} onUse={(f) => { setPicked(null); upload(f) }} />}
       {err && <div className="n-err">{err}</div>}
+      {ask && <div className="n-scrim" onClick={() => setAsk(null)}><div className="n-sheetbox" onClick={(e) => e.stopPropagation()}>
+        <div className="grab" />
+        <h3>{t('Use the copied link?')}</h3>
+        <div className="hm-clip">
+          <span className="th" style={ask.thumb ? { backgroundImage: `url(${ask.thumb})` } : undefined}>{!ask.thumb && (ask.site === 'youtube' ? <YtLogo className="hm-logo" /> : <ScLogo className="hm-logo" />)}</span>
+          <span className="n-grow" style={{ minWidth: 0 }}><b dir="auto" className="n-ell" style={{ display: 'block' }}>{ask.title || t('Copied link')}</b>
+            <span className="src">{ask.site === 'youtube' ? <YtLogo className="fd-mini" /> : <ScLogo className="fd-mini" />}{ask.site === 'youtube' ? 'YouTube' : 'SoundCloud'}</span>
+            <span className="n-small n-muted n-ell" style={{ display: 'block' }}>{ask.url}</span></span>
+        </div>
+        <button className="primary n-btn block" style={{ marginTop: 14, height: 52, fontSize: 16 }} onClick={() => { const u = ask.url; setAsk(null); location.hash = `#/find?link=${encodeURIComponent(u)}` }}>{t('Use this link')}</button>
+        <button className="n-btn block" style={{ marginTop: 8, height: 48 }} onClick={() => { const st = ask.site; setAsk(null); location.hash = `#/find?site=${st}` }}>{ask.site === 'youtube' ? t('Open YouTube instead') : t('Open SoundCloud instead')}</button>
+      </div></div>}
       <div className="n-h2">{t('Quick tools')}</div>
-      <div className="n-row" style={{ gap: 8 }}>
-        <a className="n-tool btn" href="#/tuner"><I.tempo style={{ width: 20, color: 'var(--accent)' }} /><b>{t('Tuner')}</b></a>
-        <a className="n-tool btn" href="#/metronome"><I.metronome style={{ width: 20, color: 'var(--accent)' }} /><b>{t('Metronome')}</b></a>
+      <div className="hm-tools">
+        <a className="hm-tool btn" href="#/tuner"><span className="hm-tic"><I.tuner /></span><b>{t('Tuner')}</b></a>
+        <a className="hm-tool btn" href="#/metronome"><span className="hm-tic"><I.metronome /></span><b>{t('Metronome')}</b></a>
       </div>
       <div className="n-h2">{t('Recent songs')}{rows && rows.length > 5 && <a href="#/library">{t('See all')}</a>}</div>
       {rows === null ? <div className="n-muted">{t('Loading…')}</div>
         : rows.length ? recent(rows, s.opened, s.pinned).slice(0, 5).map((r) => <SongItem key={r.id} r={r} pinned={s.pinned.includes(r.id)} />)
-          : <div className="n-empty">{t('Your songs will appear here. Start with YouTube, a file or Listen live.')}</div>}
+          : <div className="n-empty">{t('Your songs will appear here. Start with YouTube, SoundCloud or a file.')}</div>}
     </div>
   )
 }

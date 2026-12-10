@@ -57,6 +57,7 @@ export const I = {
   more: S(<><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>),
   clock: S(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
   clip: S(<><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4V3h6v1" /></>),
+  tuner: S(<><path d="M4 16a8 8 0 0 1 16 0" /><path d="M12 16l4-5" /><path d="M4 20h16" /><path d="M12 8v1.5M7.5 10l1 1M16.5 10l-1 1" /></>),
   metronome: S(<><path d="M7 21h10l-3.5-17h-3z" /><path d="M12 15l5-8" /><path d="M8.5 15h7" /></>),
   pin: S(<><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>),
   hand: S(<><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M11 11.5V4a1.5 1.5 0 0 1 3 0v7.5" /><path d="M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.3 14a1.6 1.6 0 0 1 2.6-1.8L8 14" /></>),

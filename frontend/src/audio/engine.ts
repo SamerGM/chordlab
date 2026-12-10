@@ -7,6 +7,14 @@ export interface Track { name: string; buffer: AudioBuffer; gain: number; mute: 
 
 const BUF = 4096
 
+/** A brick-wall style limiter: keeps peaks under 0 dBFS so speakers do not crackle. */
+export function limiter(c: BaseAudioContext): AudioNode {
+  const k = c.createDynamicsCompressor()
+  k.threshold.value = -3; k.knee.value = 0; k.ratio.value = 20; k.attack.value = 0.002; k.release.value = 0.12
+  k.connect(c.destination)
+  return k
+}
+
 class MixSource {
   constructor(private p: Player) {}
   extract(target: Float32Array, numFrames: number, position: number): number {
@@ -54,13 +62,17 @@ export class Player {
 
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'playback' })
+    // limiter on the way out: loud songs never clip on phone speakers
+    const lim = limiter(this.ctx)
     this.master = this.ctx.createGain()
-    this.master.connect(this.ctx.destination)
+    this.master.gain.value = 0.9
+    this.master.connect(lim)
     this.clickGain = this.ctx.createGain()
-    this.clickGain.connect(this.ctx.destination)
+    this.clickGain.connect(lim)
     this.filter = new SimpleFilter(new MixSource(this), this.st, () => { this.pause(); this.onEnd() })
     this.node = this.ctx.createScriptProcessor(BUF, 2, 2)
     const samples = new Float32Array(BUF * 2)
+    const direct = new MixSource(this)
     this.node.onaudioprocess = (ev) => {
       const L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.getChannelData(1)
       if (!this.playing || this.countingIn || !this.length) { L.fill(0); R.fill(0); return }
@@ -68,7 +80,13 @@ export class Player {
         this.filter.sourcePosition = Math.floor(this.loop.start * this.sr)
         this.scheduled.clear()
       }
-      const got = this.filter.extract(samples, BUF)
+      // normal speed and key: play the samples as they are (SoundTouch adds a warble even at 100%)
+      let got: number
+      if (this._speed === 1 && this._semis === 0) {
+        const at = this.filter.sourcePosition
+        got = direct.extract(samples, BUF, at)
+        this.filter.sourcePosition = at + got
+      } else got = this.filter.extract(samples, BUF)
       for (let i = 0; i < BUF; i++) {
         L[i] = i < got ? samples[i * 2] : 0
         R[i] = i < got ? samples[i * 2 + 1] : 0

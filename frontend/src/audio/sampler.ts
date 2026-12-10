@@ -1,3 +1,4 @@
+import { limiter } from './engine'
 // Sample-based instruments for the Play tab: real recordings in public/instruments (see CREDITS.txt there).
 // Pitched sounds hold a handful of notes; any other note is played from the nearest one at a shifted rate.
 // Pads (drums, percussion, tabla) are one-shots. Electric sounds go through a small amp + effects chain.
@@ -12,6 +13,13 @@ export function audio(): AudioContext {
   if (!ctx) ctx = new AudioContext({ latencyHint: 'interactive' })
   if (ctx.state !== 'running') ctx.resume().catch(() => {})
   return ctx
+}
+let masterOut: GainNode | null = null
+/** Everything the Play tab and the metronome make goes through here: a volume, then a limiter (no clipping). */
+export function master(): GainNode {
+  const c = audio()
+  if (!masterOut) { masterOut = c.createGain(); masterOut.gain.value = 0.85; masterOut.connect(limiter(c)) }
+  return masterOut
 }
 export function manifest(): Promise<Manifest> {
   if (!man) man = fetch('instruments/manifest.json').then((r) => r.json())
@@ -42,7 +50,7 @@ const FX: Record<Exclude<Fx, 'none'>, { pre: number; k: number; post: number; mi
 }
 function chain(fx: Fx): { inp: AudioNode; out: GainNode } {
   const c = audio(), out = c.createGain()
-  out.connect(c.destination)
+  out.connect(master())
   if (fx === 'none') return { inp: out, out }
   const P = FX[fx], inp = c.createGain()
   const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90
@@ -116,7 +124,7 @@ export async function hitPad(p: { set: string; file: string; gain?: number }, ve
   const b = await load(padUrl(p))
   if (!b) return
   const c = audio()
-  if (!padOut.g) { padOut.g = c.createGain(); padOut.g.gain.value = 0.9; padOut.g.connect(c.destination) }
+  if (!padOut.g) { padOut.g = c.createGain(); padOut.g.gain.value = 0.9; padOut.g.connect(master()) }
   const s = c.createBufferSource(), g = c.createGain()
   s.buffer = b; g.gain.value = (p.gain ?? 1) * vel
   s.connect(g).connect(padOut.g); s.start(Math.max(c.currentTime, when))

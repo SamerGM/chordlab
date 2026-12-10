@@ -12,6 +12,7 @@ import {
 } from '../audio/sounds'
 import { useVariants } from '../components/Shapes'
 import { useSettings } from '../store'
+import { useClick } from './Metronome'
 import { isFlatKey } from './Sing'
 import { I, InstIcon } from '../ui/icons'
 import { GuitarBox } from '../ui/diagrams'
@@ -19,11 +20,11 @@ import type { WorkletSynthesizer } from 'spessasynth_lib'
 
 const go = (h: string) => { location.hash = h }
 const INSTS: { id: PlayInst; name: string; desc: string; icon: 'piano' | 'guitar' | 'drums' | 'percussion' | 'tabla' }[] = [
-  { id: 'piano', name: 'Piano', desc: 'Chords, scales and 3 positions', icon: 'piano' },
+  { id: 'piano', name: 'Piano', desc: 'Grand piano, scales and maqams', icon: 'piano' },
   { id: 'guitar', name: 'Guitar', desc: 'Acoustic, electric and bass', icon: 'guitar' },
-  { id: 'drums', name: 'Drums', desc: '7 kits, grooves and pads', icon: 'drums' },
+  { id: 'drums', name: 'Drums', desc: 'Room kit, grooves and pads', icon: 'drums' },
   { id: 'percussion', name: 'Percussion', desc: 'Bongos, shaker, tambourine…', icon: 'percussion' },
-  { id: 'tabla', name: 'Tabla (Darbuka)', desc: 'Tabla and daf, Arabic rhythms', icon: 'tabla' },
+  { id: 'tabla', name: 'Tabla (Darbuka)', desc: 'Egyptian tabla, Arabic rhythms', icon: 'tabla' },
 ]
 
 // ------------------------------------------------------------------ helpers
@@ -105,10 +106,23 @@ export function PlayPage({ inst, sound }: { inst?: string; sound?: string }) {
   const known = INSTS.some((x) => x.id === inst)
   if (!inst || !known) return <PlayHome />
   const i = inst as PlayInst
-  if (!sound) return <SoundStep inst={i} />
+  const ok = soundsFor(i, guitarKindOf(sound || '')).some((o) => o.id === sound)
+  if (!sound || !ok) return <OpenDefault inst={i} />
   if (i === 'piano') return <PianoPlay sound={sound} />
   if (i === 'guitar') return <GuitarPlay sound={sound} />
   return <PadsPlay key={i + sound} inst={i} set={sound} />
+}
+
+/** each instrument has one sound now: open it straight away (guitar remembers acoustic / electric / bass) */
+function OpenDefault({ inst }: { inst: PlayInst }) {
+  const s = useSettings()
+  useEffect(() => {
+    const saved = s.playSound?.guitar || ''
+    const id = inst === 'piano' ? 'grand' : inst === 'drums' ? 'kit-room' : inst === 'percussion' ? 'real' : inst === 'tabla' ? 'TB1'
+      : ['S1', 'X2', 'F4'].includes(saved) ? saved : s.instrument === 'bass' ? 'F4' : 'S1'
+    location.replace('#/play/' + inst + '/' + id)
+  }, [inst])
+  return null
 }
 
 function PlayHome() {
@@ -129,90 +143,27 @@ function PlayHome() {
   )
 }
 
-// ------------------------------------------------------------------ choose a sound
-function SoundStep({ inst }: { inst: PlayInst }) {
-  const s = useSettings()
-  const saved = s.playSound?.[inst] || ''
-  const [kind, setKind] = useState<GuitarKind>(inst === 'guitar' ? (saved ? guitarKindOf(saved) : s.instrument === 'bass' ? 'bass' : 'acoustic') : 'acoustic')
-  const list = soundsFor(inst, kind)
-  const [pick, setPick] = useState(list.some((o) => o.id === saved) ? saved : list[0].id)
-  const [always, setAlways] = useState(!!s.playAlways?.[inst])
-  const [demo, setDemo] = useState('')
-  const stopDemo = useRef<() => void>(() => {})
-  useEffect(() => { if (s.playAlways?.[inst] && saved) location.replace('#/play/' + inst + '/' + saved) }, [])
-  useEffect(() => { if (!list.some((o) => o.id === pick)) setPick(list[0].id) }, [kind])
-  useEffect(() => () => stopDemo.current(), [])
-  const name = INSTS.find((x) => x.id === inst)!.name
-
-  const play = async (id: string) => {
-    stopDemo.current(); stopDemo.current = () => {}
-    if (demo === id) { setDemo(''); return }
-    setDemo(id); setPick(id)
-    const done = () => setDemo((d) => (d === id ? '' : d))
-    if (inst === 'piano') {
-      const { synth } = await getSynth(); const prog = PIANO_SOUNDS.find((o) => o.id === id)!.prog
-      synth.programChange(0, prog)
-      const seq = [[48, 52, 55, 60], [43, 50, 55, 59], [45, 52, 57, 60], [41, 53, 57, 60]]
-      const timers = seq.map((ch, k) => window.setTimeout(() => { ch.forEach((n) => synth.noteOn(0, n, 88)); window.setTimeout(() => ch.forEach((n) => synth.noteOff(0, n)), 850) }, k * 900))
-      const end = window.setTimeout(done, 3700)
-      stopDemo.current = () => { timers.forEach(clearTimeout); clearTimeout(end); synth.stopAll?.() }
-    } else if (inst === 'guitar') {
-      const o = GUITAR_SOUNDS[kind].find((x) => x.id === id)!
-      const g = await new Pitched(o.base, o.fx).load()
-      const c = audio(), t0 = c.currentTime + 0.05
-      const seq = kind === 'bass' ? [[36], [43], [45], [41], [36]] : [[48, 52, 55, 60, 64], [43, 47, 50, 55, 59, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60]]
-      seq.forEach((ch, k) => ch.forEach((n, j) => g.play(n, 100 - j * 4, 0.8, t0 + k * 0.8 + j * 0.018)))
-      const end = window.setTimeout(done, seq.length * 800 + 600)
-      stopDemo.current = () => { clearTimeout(end); g.dispose() }
-    } else {
-      const pads = padsFor(inst, id), gr = groovesFor(inst)[0]
-      await preload(pads.map(padUrl))
-      const stop = startGroove(pads, gr, () => (inst === 'tabla' ? 100 : 96), undefined, 2)
-      const end = window.setTimeout(done, (gr.steps.length * 2 * 60) / 96 / 4 * 1000 + 400)
-      stopDemo.current = () => { stop(); clearTimeout(end) }
-    }
-  }
-  const open = () => {
-    stopDemo.current()
-    s.set({ playSound: { ...(s.playSound || {}), [inst]: pick }, playAlways: { ...(s.playAlways || {}), [inst]: always } })
-    go('#/play/' + inst + '/' + pick)
-  }
-  const pickName = list.find((o) => o.id === pick)?.name || ''
-  const verb = inst === 'piano' ? 'Open the piano' : inst === 'guitar' ? (kind === 'bass' ? 'Open the bass' : 'Open the guitar') : inst === 'drums' ? 'Open the drums' : inst === 'percussion' ? 'Open percussion' : 'Open the tabla'
-  return (
-    <div className="n-page pl-step">
-      <div className="pl-crumb"><button className="pl-back" aria-label={t('Back')} onClick={() => go('#/play')}><I.back /></button><span>{t('Play')} · {t(name)}</span></div>
-      <h1 className="pl-h">{t('Choose a sound')}</h1>
-      <p className="pl-sub">{t('Tap ▶ to hear it, then pick one.')}</p>
-      {inst === 'guitar' && <div className="n-seg pl-kind">{(['acoustic', 'electric', 'bass'] as GuitarKind[]).map((k) => <button key={k} className={kind === k ? 'on acc' : ''} onClick={() => { stopDemo.current(); setDemo(''); setKind(k) }}>{t(k === 'acoustic' ? 'Acoustic' : k === 'electric' ? 'Electric' : 'Bass')}</button>)}</div>}
-      <div className="pl-list">
-        {list.map((o) => {
-          const Ic = SOUND_ICON[o.icon] || SOUND_ICON.music
-          return (
-            <div key={o.id} className={'pl-opt' + (pick === o.id ? ' on' : '')} onClick={() => setPick(o.id)} role="button">
-              <span className="pl-ic"><Ic /></span>
-              <span className="pl-tx"><b>{t(o.name)}{o.isNew && <em className="pl-new">{t('New')}</em>}</b><span>{t(o.desc)}</span></span>
-              <button className={'pl-play' + (demo === o.id ? ' on' : '')} aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); play(o.id) }}>{demo === o.id ? <I.pausef /> : <I.playf />}</button>
-            </div>
-          )
-        })}
-      </div>
-      <div className="pl-foot">
-        <label className="pl-always"><span className={'n-switch' + (always ? ' on' : '')} onClick={() => setAlways(!always)}><i /></span><span onClick={() => setAlways(!always)}>{t('Always use this sound (skip this step)')}</span></label>
-        <button className="pl-open" onClick={open}><I.play />{t(verb)} · {t(pickName)}</button>
-      </div>
-    </div>
-  )
-}
-
 // ------------------------------------------------------------------ shared top bar pieces
 function TopBack() { return <button className="pl-tb-back" aria-label={t('Back')} onClick={() => go('#/play')}><I.back /></button> }
-function SoundSelect({ inst, value, kind }: { inst: PlayInst; value: string; kind?: GuitarKind }) {
+function GuitarKindSwitch({ kind }: { kind: GuitarKind }) {
   const s = useSettings()
-  const list = inst === 'guitar' ? GUITAR_SOUNDS[kind || 'acoustic'] : soundsFor(inst, 'acoustic')
-  return <select className="pl-sel" value={value} onChange={(e) => { s.set({ playSound: { ...(s.playSound || {}), [inst]: e.target.value } }); location.replace('#/play/' + inst + '/' + e.target.value) }}>
-    {list.map((o) => <option key={o.id} value={o.id}>{t(o.name)}</option>)}
+  return <select className="pl-sel" value={kind} aria-label={t('Guitar')} onChange={(e) => { const id = GUITAR_SOUNDS[e.target.value as GuitarKind][0].id; s.set({ playSound: { ...(s.playSound || {}), guitar: id } }); location.replace('#/play/guitar/' + id) }}>
+    {(['acoustic', 'electric', 'bass'] as GuitarKind[]).map((k) => <option key={k} value={k}>{t(GUITAR_SOUNDS[k][0].name)}</option>)}
   </select>
+}
+
+/** Metronome inside an instrument: on / off and the speed (Dry wood click) */
+function MetroCtl() {
+  const [bpm, setBpm] = useState(() => { try { return JSON.parse(localStorage.getItem('chordlab.metronome') || '{}').bpm || 96 } catch { return 96 } })
+  const [beat, setBeat] = useState(-1)
+  const clk = useClick(setBeat)
+  const set = (b: number) => { const v = Math.max(30, Math.min(300, b)); setBpm(v); clk.setBpm(v) }
+  return <>
+    <span className={'pl-metro' + (clk.on ? ' on' : '')}>
+      <button className="mt" onClick={() => (clk.on ? clk.stop() : clk.start(bpm))} aria-label={clk.on ? t('Metronome on') : t('Metronome off')}><I.metronome /><i className={'pl-beat' + (beat === 0 ? ' acc' : beat > 0 ? ' on' : '')} /></button>
+      <button onClick={() => set(bpm - 2)} aria-label="−">−</button><b>{bpm}</b><button onClick={() => set(bpm + 2)} aria-label="+">+</button>
+    </span>
+  </>
 }
 
 // ------------------------------------------------------------------ keys and scales
@@ -274,43 +225,21 @@ function PianoPlay({ sound }: { sound: string }) {
   const st = useSettings()
   const [synth, setSynth] = useState<WorkletSynthesizer | null>(null)
   const [err, setErr] = useState('')
-  const [mode, setMode] = useState<Mode>('chords')
   const [root, setRoot] = useState(0)
   const [scale, setScale] = useState('major')
-  const [chord, setChord] = useState('')
-  const [pos, setPos] = useState(0)
   const [sustain, setSustain] = useState(false)
-  const [buildRoot, setBuildRoot] = useState(0)
-  const [quality, setQuality] = useState('')
-  const [songId, setSongId] = useState('')
+  const [tr, setTr] = useState(0) // transpose: the keys you press sound this many semitones higher / lower
   const [down, setDown] = useState<Set<number>>(new Set())
   const [oct, setOct] = useState(3)
   const flats = st.flatsOverride === 'flats' || (st.flatsOverride !== 'sharps' && isFlatKey(root, scale === 'minor' || scale === 'nahawand' || scale === 'kurd'))
-  const { songs, chords: songChords } = useSongChords(songId, (r, m) => { setRoot(r); setScale(m ? 'minor' : 'major') })
   const prog = PIANO_SOUNDS.find((o) => o.id === sound)?.prog ?? 0
   useEffect(() => { getSynth().then(({ synth }) => { synth.programChange(0, prog); setSynth(synth) }).catch((e) => setErr(String(e?.message || e))) }, [prog])
   useEffect(() => { synth?.controllerChange(0, 64 as any, sustain ? 127 : 0) }, [sustain, synth])
   useEffect(() => () => { synth?.controllerChange(0, 64 as any, 0) }, [synth])
-
-  const chordList = mode === 'song' ? songChords : mode === 'build' ? [] : scaleChords(root, scale, flats)
-  const buildLabel = (flats ? FLATS : SHARPS)[buildRoot] + quality
-  const cur = mode === 'build' ? buildLabel : chord || chordList[0] || ''
-  const vs = useVariants(cur, 'piano').slice(0, 3) as { kind: 'piano'; notes: number[]; name: string }[]
   const scalePcs = useMemo(() => { const sc = SCALES.find((x) => x.id === scale)!; return sc.steps.map((x) => (root + x) % 12) }, [root, scale])
-  const chordPcs = useMemo(() => { const c = parse(cur); return c.root === null ? [] : pitchClasses(c) }, [cur])
-
-  const on = (m: number, v = 96) => { synth?.noteOn(0, m, v); setDown((d) => new Set(d).add(m)) }
-  const off = (m: number) => { synth?.noteOff(0, m); setDown((d) => { const n = new Set(d); n.delete(m); return n }) }
-  const playVoicing = (k: number) => {
-    const v = vs[k]; if (!v || !synth) return
-    setPos(k)
-    v.notes.forEach((n, j) => window.setTimeout(() => synth.noteOn(0, n, j ? 84 : 92), j * 10))
-    setDown(new Set(v.notes))
-    window.setTimeout(() => { if (!sustain) v.notes.forEach((n) => synth.noteOff(0, n)); setDown(new Set()) }, 1600)
-  }
-  const pending = useRef(false)
-  const pickChord = (c: string) => { setChord(c); setPos(0); pending.current = true }
-  useEffect(() => { if (pending.current && vs.length) { pending.current = false; playVoicing(0) } }, [cur, vs.length, quality, buildRoot])
+  const trRef = useRef(tr); trRef.current = tr
+  const on = (m: number, v = 96) => { synth?.noteOn(0, m + trRef.current, v); setDown((d) => new Set(d).add(m)) }
+  const off = (m: number) => { synth?.noteOff(0, m + trRef.current); setDown((d) => { const n = new Set(d); n.delete(m); return n }) }
 
   // the big keyboard (two octaves), multi-touch with glissando
   const lo = 12 * (oct + 1), keys = Array.from({ length: 25 }, (_, i) => lo + i)
@@ -320,37 +249,25 @@ function PianoPlay({ sound }: { sound: string }) {
   const pd = (e: React.PointerEvent) => { e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); const m = at(e); if (m === null) return; ptr.current.set(e.pointerId, m); on(m) }
   const pm = (e: React.PointerEvent) => { if (!ptr.current.has(e.pointerId)) return; const m = at(e), p = ptr.current.get(e.pointerId)!; if (m === null || m === p) return; off(p); on(m); ptr.current.set(e.pointerId, m) }
   const pu = (e: React.PointerEvent) => { const m = ptr.current.get(e.pointerId); if (m !== undefined) off(m); ptr.current.delete(e.pointerId) }
-  const hl = (m: number) => (mode === 'scale' ? scalePcs.includes(m % 12) : chordPcs.includes(m % 12))
-  const isRoot = (m: number) => (mode === 'scale' ? m % 12 === root : parse(cur).root === m % 12)
+  const hl = (m: number) => scalePcs.includes(m % 12)
+  const isRoot = (m: number) => m % 12 === root
+  const names = flats ? FLATS : SHARPS
 
   return (
     <div className="pl-stage">
       <div className="pl-tb">
         <TopBack /><b className="pl-tb-name">{t('Piano')}</b>
-        <SoundSelect inst="piano" value={sound} />
-        <div className="n-seg pl-modes">{([['chords', 'Chords'], ['scale', 'Scale'], ['build', 'Build'], ['song', 'My song']] as [Mode, string][]).map(([k, l]) => <button key={k} className={mode === k ? 'on acc' : ''} onClick={() => setMode(k)}>{t(l)}</button>)}</div>
-        {mode !== 'build' && mode !== 'song' && <KeyControls root={root} setRoot={setRoot} scale={scale} setScale={setScale} flats={flats} />}
+        <KeyControls root={root} setRoot={setRoot} scale={scale} setScale={setScale} flats={flats} />
+        <span className="pl-bpm" title={t('Transpose')}><small>{t('Transpose')}</small><button onClick={() => setTr(Math.max(-12, tr - 1))}>−</button><b>{tr > 0 ? '+' + tr : tr}</b><button onClick={() => setTr(Math.min(12, tr + 1))}>+</button></span>
         <button className={'pl-tog' + (sustain ? ' on' : '')} onClick={() => setSustain(!sustain)}>{t('Sustain')}</button>
+        <MetroCtl />
       </div>
       {err && <p className="err">{err}</p>}
       <div className="pl-mid">
         <div className="pl-left">
-          {mode === 'chords' && <ChordRow chords={chordList} active={cur} onPick={pickChord} flats={flats} />}
-          {mode === 'song' && <>
-            <select className="pl-sel wide" value={songId} onChange={(e) => setSongId(e.target.value)}><option value="">{t('Choose a song…')}</option>{songs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>
-            <ChordRow chords={songChords} active={cur} onPick={pickChord} flats={flats} />
-          </>}
-          {mode === 'build' && <>
-            <div className="pl-chords sm">{(flats ? FLATS : SHARPS).map((n, i) => <button key={i} className={buildRoot === i ? 'on' : ''} onClick={() => { setBuildRoot(i); pending.current = true }}>{display(n, flats)}</button>)}</div>
-            <div className="pl-chords sm">{QUALITIES.map((q) => <button key={q} className={quality === q ? 'on' : ''} onClick={() => { setQuality(q); setPos(0); pending.current = true }}>{q || t('Major')}</button>)}</div>
-          </>}
-          {mode === 'scale' && <div className="pl-scale">{scalePcs.map((pc, i) => <span key={i} className={i === 0 ? 'r' : ''}>{display((flats ? FLATS : SHARPS)[pc], flats)}</span>)}<button className="pl-tog" onClick={() => scalePcs.concat([root]).forEach((pc, i) => window.setTimeout(() => { const m = lo + ((pc - lo % 12 + 12) % 12) + (i === 7 ? 12 : 0); on(m, 90); window.setTimeout(() => off(m), 300) }, i * 320))}>▶ {t('Play the scale')}</button></div>}
+          <div className="pl-scale">{scalePcs.map((pc, i) => <span key={i} className={i === 0 ? 'r' : ''}>{display(names[pc], flats)}</span>)}<button className="pl-tog" onClick={() => scalePcs.concat([root]).forEach((pc, i) => window.setTimeout(() => { const m = lo + ((pc - lo % 12 + 12) % 12) + (i === 7 ? 12 : 0); on(m, 90); window.setTimeout(() => off(m), 300) }, i * 320))}>▶ {t('Play the scale')}</button>
+            {tr !== 0 && <em className="pl-trnote">{t('Sounds in {k}', { k: display(names[(root + tr + 120) % 12], flats) })}</em>}</div>
         </div>
-        {mode !== 'scale' && cur && <div className="pl-pos">
-          <div className="pl-now">{display(cur, flats)}</div>
-          {vs.map((v, k) => <button key={k} className={'pl-poscard' + (pos === k ? ' on' : '')} onClick={() => playVoicing(k)}>
-            <MiniKeys notes={v.notes} fing={fingers(v.notes.length, k)} /><small>{t(v.name)}</small></button>)}
-        </div>}
       </div>
       <div className="pl-kbwrap">
         <button className="pl-oct" onClick={() => setOct(Math.max(1, oct - 1))} aria-label={t('Lower')}>‹</button>
@@ -409,11 +326,11 @@ function GuitarPlay({ sound }: { sound: string }) {
   return (
     <div className="pl-stage">
       <div className="pl-tb">
-        <TopBack /><b className="pl-tb-name">{t(bass ? 'Bass' : kind === 'electric' ? 'Electric guitar' : 'Acoustic guitar')}</b>
-        <SoundSelect inst="guitar" value={sound} kind={kind} />
-        <div className="n-seg pl-modes">{([['chords', 'Chords'], ['scale', 'Scale'], ['song', 'My song']] as const).map(([k, l]) => <button key={k} className={mode === k ? 'on acc' : ''} onClick={() => setMode(k)}>{t(l)}</button>)}</div>
+        <TopBack /><GuitarKindSwitch kind={kind} />
+        <select className="pl-sel" value={mode} aria-label={t('Mode')} onChange={(e) => setMode(e.target.value as any)}>{([['chords', 'Chords'], ['scale', 'Scale'], ['song', 'My song']] as const).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select>
         {mode !== 'song' && <KeyControls root={root} setRoot={setRoot} scale={scale} setScale={setScale} flats={flats} />}
         {!bass && <select className="pl-sel" value={capo} onChange={(e) => setCapo(+e.target.value)} aria-label={t('Capo')}>{[0, 1, 2, 3, 4, 5, 6, 7].map((c) => <option key={c} value={c}>{c ? t('Capo {n}', { n: c }) : t('No capo')}</option>)}</select>}
+        <MetroCtl />
       </div>
       <div className="pl-mid">
         <div className="pl-left">
@@ -423,8 +340,7 @@ function GuitarPlay({ sound }: { sound: string }) {
         </div>
         {mode !== 'scale' && cur && <div className="pl-pos">
           <div className="pl-now">{display(cur, flats)}</div>
-          {gv.map((v, k) => <button key={k} className={'pl-poscard' + (pos === k ? ' on' : '')} onClick={() => setPos(k)}>
-            {v.kind === 'guitar' ? <GuitarBox frets={v.frets} width={44} /> : v.kind === 'bass' ? <span className="pl-bpos">{t('String {s}, fret {f}', { s: 4 - v.string, f: v.fret })}</span> : null}<small>{t(k === 0 ? 'Position 1' : k === 1 ? 'Position 2' : 'Position 3')}</small></button>)}
+          {shape && <div className="pl-poscard on">{shape.kind === 'guitar' ? <GuitarBox frets={shape.frets} width={44} /> : shape.kind === 'bass' ? <span className="pl-bpos">{t('String {s}, fret {f}', { s: 4 - shape.string, f: shape.fret })}</span> : null}</div>}
         </div>}
       </div>
       <div className="pl-neckwrap">
@@ -465,7 +381,7 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
   const [lit, setLit] = useState<Set<string>>(new Set())
   const [groove, setGroove] = useState('')
   const [bpm, setBpm] = useState(inst === 'tabla' ? 100 : 92)
-  const [arrange, setArrange] = useState(false)
+  const [sounds, setSounds] = useState(false) // ✎ mode: change what a pad plays
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
   const [edit, setEdit] = useState<number | null>(null)
   const bpmRef = useRef(bpm); bpmRef.current = bpm
@@ -479,50 +395,49 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
     const g = grooves.find((x) => x.id === groove)!
     return startGroove(padsRef.current, g, () => bpmRef.current, flash)
   }, [groove, pads])
-  const hit = (i: number, e: React.PointerEvent) => {
-    e.preventDefault()
+  // tap = play. Hold a pad (0.35 s) and drag it onto another pad to swap them — any time, no Arrange mode.
+  const hold = useRef<{ i: number; timer: number; id: number } | null>(null)
+  const padAt = (e: React.PointerEvent) => { const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null; const d = el?.closest('[data-i]') as HTMLElement | null; return d ? +d.dataset.i! : null }
+  const down = (i: number, e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('.pl-pen')) return
+    e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
     const p = pads[i], r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const v = 0.55 + 0.45 * (1 - Math.abs((e.clientY - r.top) / r.height - 0.5) * 2)
     hitPad(p, v); flash([p.key])
+    if (hold.current) clearTimeout(hold.current.timer)
+    hold.current = { i, id: e.pointerId, timer: window.setTimeout(() => { setDrag({ from: i, over: i }); navigator.vibrate?.(15) }, 350) }
   }
-  // arrange: drag a pad onto another to swap
-  const padAt = (e: React.PointerEvent) => { const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null; const d = el?.closest('[data-i]') as HTMLElement | null; return d ? +d.dataset.i! : null }
-  const apd = (i: number, e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('.pl-pen')) return; e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); setDrag({ from: i, over: i }) }
-  const apm = (e: React.PointerEvent) => { if (!drag) return; const o = padAt(e); if (o !== drag.over) setDrag({ ...drag, over: o }) }
-  const apu = () => {
+  const move = (e: React.PointerEvent) => { if (!drag) return; const o = padAt(e); if (o !== drag.over) setDrag({ ...drag, over: o }) }
+  const up = () => {
+    if (hold.current) { clearTimeout(hold.current.timer); hold.current = null }
     if (drag && drag.over !== null && drag.over !== drag.from) { const n = [...pads];[n[drag.from], n[drag.over]] = [n[drag.over], n[drag.from]]; setPads(n) }
     setDrag(null)
   }
   const choices = useMemo(() => {
     const base = padsFor(inst, set), extra = inst === 'percussion' ? PERC_EXTRA : inst === 'tabla' ? TABLA_EXTRA : []
     const seen = new Set<string>(), out: Pad[] = []
-    for (const p of [...base, ...extra]) { const id = p.set + '/' + p.file; if (!seen.has(id)) { seen.add(id); out.push(p) } }
+    for (const p of [...base, ...extra]) { const id = p.set + '/' + p.file + '/' + (p.gain ?? 1); if (!seen.has(id)) { seen.add(id); out.push(p) } }
     return out
   }, [inst, set])
-  const title = inst === 'drums' ? 'Drums' : inst === 'percussion' ? 'Percussion' : 'Tabla'
+  const title = inst === 'drums' ? 'Drums · Room' : inst === 'percussion' ? 'Percussion' : 'Tabla'
   return (
     <div className="pl-stage">
       <div className="pl-tb">
         <TopBack /><b className="pl-tb-name">{t(title)}</b>
-        <SoundSelect inst={inst} value={set} />
-        {!arrange && <>
-          <select className="pl-sel" value={groove} onChange={(e) => setGroove(e.target.value)} aria-label={t('Groove')}><option value="">{t('Groove: off')}</option>{grooves.map((g) => <option key={g.id} value={g.id}>{t(g.name)}</option>)}</select>
-          <span className="pl-bpm"><button onClick={() => setBpm(Math.max(50, bpm - 4))}>−</button><b>{bpm}</b><small>BPM</small><button onClick={() => setBpm(Math.min(200, bpm + 4))}>+</button></span>
-          <button className={'pl-tog' + (groove ? ' on' : '')} onClick={() => setGroove(groove ? '' : grooves[0].id)}>{groove ? '■ ' + t('Stop') : '▶ ' + t('Play')}</button>
-        </>}
+        <select className="pl-sel" value={groove} onChange={(e) => setGroove(e.target.value)} aria-label={t('Groove')}><option value="">{t('Groove: off')}</option>{grooves.map((g) => <option key={g.id} value={g.id}>{t(g.name)}</option>)}</select>
+        <span className="pl-bpm"><button onClick={() => setBpm(Math.max(50, bpm - 4))}>−</button><b>{bpm}</b><small>BPM</small><button onClick={() => setBpm(Math.min(200, bpm + 4))}>+</button></span>
+        <button className={'pl-tog' + (groove ? ' on' : '')} onClick={() => setGroove(groove ? '' : grooves[0].id)}>{groove ? '■ ' + t('Stop') : '▶ ' + t('Play')}</button>
         <span className="n-grow" />
-        {arrange ? <>
-          <button className="pl-tog" onClick={() => setPads(padsFor(inst, set))}>{t('Reset layout')}</button>
-          <button className="pl-tog on" onClick={() => setArrange(false)}>{t('Done')}</button>
-        </> : <button className="pl-tog" onClick={() => { setGroove(''); setArrange(true) }}><I.view />{t('Arrange')}</button>}
+        {sounds && <button className="pl-tog" onClick={() => setPads(padsFor(inst, set))}>{t('Reset layout')}</button>}
+        <button className={'pl-tog' + (sounds ? ' on' : '')} onClick={() => setSounds(!sounds)}><I.edit />{sounds ? t('Done') : t('Pad sounds')}</button>
       </div>
-      {arrange && <p className="pl-hint">{t('Drag a pad onto another to swap · tap the pencil to change its sound')}</p>}
-      <div className={'pl-pads' + (arrange ? ' arr' : '')} onPointerMove={arrange ? apm : undefined} onPointerUp={arrange ? apu : undefined} onPointerCancel={arrange ? apu : undefined}>
+      <p className="pl-hint">{sounds ? t('Tap the pencil on a pad to change its sound') : t('Hold a pad and drag it onto another to swap them')}</p>
+      <div className={'pl-pads' + (sounds ? ' arr' : '') + (drag ? ' dragging' : '')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {pads.map((p, i) => (
           <button key={i} data-i={i} className={'pl-pad' + (lit.has(p.key) ? ' lit' : '') + (drag?.from === i ? ' drag' : '') + (drag && drag.over === i && drag.from !== i ? ' tgt' : '')}
-            onPointerDown={(e) => (arrange ? apd(i, e) : hit(i, e))}>
+            onPointerDown={(e) => down(i, e)}>
             <b>{t(p.label)}</b>
-            {arrange && <span className="pl-pen" role="button" aria-label={t('Change sound')} onPointerDown={(e) => { e.stopPropagation() }} onClick={(e) => { e.stopPropagation(); setEdit(i) }}><I.edit /></span>}
+            {sounds && <span className="pl-pen" role="button" aria-label={t('Change sound')} onPointerDown={(e) => { e.stopPropagation() }} onClick={(e) => { e.stopPropagation(); setEdit(i) }}><I.edit /></span>}
           </button>
         ))}
       </div>
@@ -530,8 +445,8 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
         <div className="n-sheetbox pl-sheet" onClick={(e) => e.stopPropagation()}>
           <div className="n-top"><h1 style={{ fontSize: 17 }}>{t('Change sound')} · {t(pads[edit].label)}</h1><button className="pl-tb-back" onClick={() => setEdit(null)} aria-label={t("Close")}><I.close /></button></div>
           {choices.map((c) => {
-            const sel = pads[edit].set === c.set && pads[edit].file === c.file
-            return <div key={c.set + c.file} className={'pl-opt sm' + (sel ? ' on' : '')} onClick={() => { const n = [...pads]; n[edit] = { ...c, key: pads[edit].key }; setPads(n); setEdit(null) }} role="button">
+            const sel = pads[edit].set === c.set && pads[edit].file === c.file && (pads[edit].gain ?? 1) === (c.gain ?? 1)
+            return <div key={c.set + c.file + (c.gain ?? 1)} className={'pl-opt sm' + (sel ? ' on' : '')} onClick={() => { const n = [...pads]; n[edit] = { ...c, key: pads[edit].key }; setPads(n); setEdit(null) }} role="button">
               <button className="pl-play" onClick={(e) => { e.stopPropagation(); hitPad(c) }} aria-label={t('Play')}><I.playf /></button>
               <span className="pl-tx"><b>{t(c.label)}</b></span>{sel && <I.check className="pl-ok" />}
             </div>

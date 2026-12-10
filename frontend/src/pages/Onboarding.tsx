@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { ArLyrics, EnLyrics, Level, LEVELS, useSettings } from '../store'
@@ -20,6 +21,10 @@ export function Splash({ onDone }: { onDone: () => void }) {
       <small className="ver">{t('Version')} {VERSION}</small>
     </div>
   )
+}
+
+export function StartBtn({ onClick, label, style }: { onClick: () => void; label?: React.ReactNode; style?: React.CSSProperties }) {
+  return <button className="n-start" style={style} onClick={onClick}><span>{label || t("Let's start")}</span><span className="arr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span></button>
 }
 
 export function Chip({ c, cls = '' }: { c: string; cls?: string }) {
@@ -62,8 +67,8 @@ const VIEW_OPTS: { id: View; name: string; desc: string }[] = [
 /** First launch: a few essential questions, then Quick start or Personalise (each step can be skipped). */
 export function Onboarding({ only }: { only?: 'view' } = {}) {
   const s = useSettings()
-  const [step, setStep] = useState<Step>(only ? 'view' : 'role')
-  const [role, setRole] = useState<'singer' | 'musician'>(s.role || 'musician')
+  const [step, setStep] = useState<Step>(only ? 'view' : 'inst')
+  const role = 'musician' as 'musician' | 'singer'
   const [inst, setInst] = useState<Inst>(['guitar', 'piano', 'bass'].includes(s.instrument) ? (s.instrument as Inst) : 'guitar')
   const [level, setLevel] = useState<Level>('beginner')
   const [view, setView] = useState<View>((s.songView as View) || DEF.view)
@@ -73,9 +78,10 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
   const [en, setEn] = useState<EnLyrics>(s.enLyrics || DEF.en)
   const [helpers, setHelpers] = useState<Helpers>(DEF.helpers)
   const [fromSummary, setFromSummary] = useState(false)
-  const essential: Step[] = role === 'singer' ? ['role', 'ready'] : ['role', 'inst', 'level', 'ready']
-  const personal: Step[] = role === 'singer' ? ['view', 'names', 'lyrics', 'helpers'] : ['view', 'shapes', 'names', 'lyrics', 'helpers']
+  const essential: Step[] = ['inst', 'level']
+  const personal: Step[] = ['view', 'shapes', 'names']
   const flow: Step[] = [...essential, ...personal, 'summary']
+  const total = flow.length - 1
   const idx = flow.indexOf(step)
   const go = (st: Step) => setStep(st)
   const next = () => { if (only) return finish(); if (fromSummary) { setFromSummary(false); return go('summary') } go(flow[idx + 1]) }
@@ -93,7 +99,7 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
     if (only) return s.set({ setup2: true, songView: view })
     const v = quick ? DEF : { view, shapes, names, ar, en, helpers }
     s.set({
-      onboarded: true, setup2: true, role, songView: v.view, shapeStyle: v.shapes, notation: v.names, arLyrics: v.ar, enLyrics: v.en, ...v.helpers,
+      onboarded: true, setup2: true, role, songView: v.view, shapeStyle: v.shapes, notation: v.names, arLyrics: 'ar', enLyrics: 'en', ...v.helpers, chordColors: true,
       ...(only ? {} : role === 'musician' ? { instrument: inst, tuning: 'standard', level } : { level: 'beginner' }),
     })
   }
@@ -105,38 +111,21 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
     </div>
   )
   const pHead = (title: string, sub: string) => {
-    const k = personal.indexOf(step) + 1
+    const k = flow.indexOf(step) + 1
     return <>
       {!only && <><div className="n-row" style={{ gap: 10 }}>
         <button className="n-iconbtn" onClick={back} aria-label={t('Back')}><I.back /></button>
-        <div className="steps" style={{ flex: 1, marginTop: 0 }}>{personal.map((_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</div>
+        <div className="steps" style={{ flex: 1, marginTop: 0 }}>{Array.from({ length: total }).map((_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</div>
       </div>
-      <div className="n-small n-muted" style={{ marginTop: 12 }}>{t('Personalise · {n} of {of}', { n: k, of: personal.length })}</div></>}
+      <div className="n-small n-muted" style={{ marginTop: 12 }}>{t('Step {n} of {of}', { n: k, of: total })}</div></>}
       <h1>{t(title)}</h1><p className="sub">{t(sub)}</p>
     </>
   }
-  const of = essential.length - 1
-
-  if (step === 'role') return (
-    <div className="n-onb">
-      <Head n={1} of={of} />
-      <h1>{t('Are you a singer or a musician?')}</h1>
-      <p className="sub">{t("We'll set up Chord Lab around you. You can change this later in Settings.")}</p>
-      <button className={'n-choice' + (role === 'singer' ? ' on' : '')} onClick={() => setRole('singer')}>
-        <span className="ic"><I.mic style={{ width: 32, height: 32, color: '#E9A8F2' }} /></span>
-        <span className="n-grow"><b>{t('Singer')}</b><span>{t('Lyrics with chords on the words, and change the key to fit my voice')}</span></span><i className="tick" />
-      </button>
-      <button className={'n-choice' + (role === 'musician' ? ' on' : '')} onClick={() => setRole('musician')}>
-        <span className="ic" style={{ background: 'var(--accent)' }}><I.logo style={{ width: 34, height: 36 }} /></span>
-        <span className="n-grow"><b>{t('Musician')}</b><span>{t('Chord diagrams for my instrument, play along with any song')}</span></span><i className="tick" />
-      </button>
-      <div className="foot"><button className="primary n-btn block" onClick={next}>{t('Continue')}</button></div>
-    </div>
-  )
+  const of = total
 
   if (step === 'inst') return (
     <div className="n-onb">
-      <Head n={2} of={of} onBack={back} />
+      <Head n={1} of={of} />
       <h1>{t('What do you play?')}</h1>
       <p className="sub">{t('Chord diagrams show for it everywhere. You can switch on any song.')}</p>
       {(['guitar', 'piano', 'bass'] as Inst[]).map((i) => (
@@ -152,7 +141,7 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
 
   if (step === 'level') return (
     <div className="n-onb">
-      <Head n={3} of={of} onBack={back} />
+      <Head n={2} of={of} onBack={back} />
       <h1>{t('Choose your chord level')}</h1>
       <p className="sub">{t('Pick what you can play. You can change it on any song.')}</p>
       {LEVELS.map((l) => (
@@ -180,13 +169,10 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
           <div><span>{t('Song view')}</span><b>{t('Chord sheet')}</b></div>
           {role === 'musician' && <div><span>{t('Chord shapes')}</span><b>{t('Easiest shapes')}</b></div>}
           <div><span>{t('Chord names')}</span><b>C D E</b></div>
-          <div><span>{t('Arabic lyrics')}</span><b>{t('Arabic')} + Franco</b></div>
-          <div><span>{t('English lyrics')}</span><b>{t('English only')}</b></div>
-          <div><span>{t('Helpers')}</span><b>{t('All on')}</b></div>
         </div>
       </div>
       <div className="foot">
-        <button className="primary n-btn block" onClick={() => finish(true)}>{t('Quick start')}</button>
+        <StartBtn onClick={() => finish(true)} label={t('Quick start')} />
         <button className="n-btn block" onClick={next}>{t('Personalise')} ({personal.length} {t('steps')})</button>
       </div>
     </div>
@@ -270,7 +256,6 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
     return (
       <div className="n-onb">
         {pHead('Helpers while you play', 'All on is best to start. Turn off what you don\'t need.')}
-        {row('chordColors', 'Chord colours', 'Each chord has its own colour, easy to spot')}
         {role === 'musician' && row('diagramStrip', 'Diagrams under the song', 'The shapes of the song’s chords, always in view')}
         {row('autoScroll', 'Follow the song', 'The page scrolls with the music')}
         {row('lyricsOn', 'Show lyrics', 'Chords on the words when the song has lyrics')}
@@ -283,24 +268,23 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
   const nm = (k: string) => ({ letters: 'C D E', solfege: 'Do Re Mi', solfege_ar: 'دو ري مي' } as Record<string, string>)[k] || k
   const arName = { ar: t('Arabic'), 'ar+franco': t('Arabic') + ' + Franco', 'ar+en': t('Arabic') + ' + ' + t('English') }[ar]
   const enName = { en: t('English only'), 'en+arletters': t('English') + ' + ' + t('Arabic letters'), 'en+ar': t('English') + ' + ' + t('Arabic') }[en]
-  const onCount = Object.values(helpers).filter(Boolean).length
+  const onCount = [helpers.diagramStrip, helpers.autoScroll, helpers.lyricsOn].filter(Boolean).length
   const rows: [Step, string, string][] = [
     ['view', 'Song view', VIEW_OPTS.find((v) => v.id === view)!.name],
     ...(role === 'musician' ? [['shapes', 'Chord shapes', shapes === 'easy' ? (inst === 'piano' ? 'Root position' : inst === 'bass' ? 'Root on the low strings' : 'Easiest shapes') : inst === 'piano' ? '1st inversion' : inst === 'bass' ? 'Root nearest the last note' : 'Barre shapes'] as [Step, string, string]] : []),
     ['names', 'Chord names', nm(names)],
-    ['lyrics', 'Lyrics', `${arName} · ${enName}`],
-    ['helpers', 'Helpers', onCount === 4 ? t('All on') : t('{n} on', { n: onCount })],
   ]
   return (
     <div className="n-onb">
-      <div className="n-row"><button className="n-iconbtn" onClick={() => go('helpers')} aria-label={t('Back')}><I.back /></button></div>
+      <div className="n-row"><button className="n-iconbtn" onClick={() => go('names')} aria-label={t('Back')}><I.back /></button></div>
       <h1>{t('Your setup')}</h1>
       <p className="sub">{t('Everything can be changed later in Settings.')}</p>
       <div className="card ob-sum">
-        {role === 'musician' && <div><span>{t('Instrument')}</span><b>{t(INST_NAME[inst])} · {t(LEVELS.find((l) => l.id === level)!.name)}</b><button className="n-chipbtn" onClick={() => go('inst')}>{t('Change')}</button></div>}
+        <div><span>{t('Instrument')}</span><b>{t(INST_NAME[inst])}</b><button className="n-chipbtn" onClick={() => { setFromSummary(true); go('inst') }}>{t('Change')}</button></div>
+        <div><span>{t('Chord level')}</span><b>{t(LEVELS.find((l) => l.id === level)!.name)}</b><button className="n-chipbtn" onClick={() => { setFromSummary(true); go('level') }}>{t('Change')}</button></div>
         {rows.map(([st, n, v]) => <div key={st}><span>{t(n)}</span><b>{t(v)}</b><button className="n-chipbtn" onClick={() => { setFromSummary(true); go(st) }}>{t('Change')}</button></div>)}
       </div>
-      <div className="foot"><button className="primary n-btn block" onClick={() => finish()}>{t("Let's start")}</button></div>
+      <div className="foot"><StartBtn onClick={() => finish()} /></div>
     </div>
   )
 }

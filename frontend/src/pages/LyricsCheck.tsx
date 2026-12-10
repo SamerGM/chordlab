@@ -378,11 +378,6 @@ export function LyricsFull({ a, time, seek, playing, toggle, onClose, onChanged,
         <button className={'n-btn' + (locks.chords ? ' on' : '')} onClick={() => lock('chords')}>{locks.chords ? '🔒' : '🔓'} {t('Chords')}</button>
         <span className="n-grow" />
         <button className="primary n-btn" disabled={locks.words} onClick={() => setEdit(true)}><I.edit style={{ width: 16 }} /> {t('Edit')}</button></div>}>
-    <div className="n-seg" style={{ marginBottom: 10 }}>
-      <button className={tab === 'orig' ? 'on acc' : ''} onClick={() => setTab('orig')}>{arabic ? 'عربي' : 'English'}</button>
-      <button className={tab === 'help' ? 'on acc' : ''} onClick={() => setTab('help')}>{arabic ? 'Franco' : 'حروف عربية'}</button>
-      <button className={tab === 'trans' ? 'on acc' : ''} onClick={() => setTab('trans')}>{arabic ? 'English' : 'عربي'}</button>
-    </div>
     {trMsg && <p className="n-small n-muted">{trMsg}</p>}
     {locks.words && <p className="n-small n-muted">🔒 {t('Words are locked — a new analysis will not change them. Unlock to edit.')}</p>}
     <div className="ly-full" ref={box}>

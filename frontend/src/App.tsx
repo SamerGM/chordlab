@@ -121,7 +121,7 @@ function AppInner() {
       {exitHint && <div className="n-exithint">{t("Press back again to close")}</div>}
       <main className="n-main">
         {page === '' && <HomePage />}
-        {page === 'find' && <FindPage link={query.get('link') || undefined} />}
+        {page === 'find' && <FindPage link={query.get('link') || undefined} site={query.get('site') || undefined} />}
         {page === 'getting' && arg && <GettingPage key={arg} id={arg} />}
         {page === 'library' && <LibraryPage tab={query.get('tab') || undefined} />}
         {page === 'song' && arg && <Song2 key={arg} id={arg} autoplay={query.get('autoplay') === '1'} check={query.get('check') === '1'} />}
@@ -159,7 +159,7 @@ function ToolsHub() {
   ]
   return <div className="n-page"><div className="n-top"><h1>{t('Tools')}</h1></div>
     <div className="n-row" style={{ gap: 8, marginBottom: 12, alignItems: 'stretch' }}>
-      {([['#/tuner', 'Tuner', 'Guitar, bass or any note', 'tempo'], ['#/metronome', 'Metronome', 'With tap tempo', 'metronome']] as const).map(([h, n, d, ic]) => { const Ic = I[ic] as any; return (
+      {([['#/tuner', 'Tuner', 'Guitar, bass or any note', 'tuner'], ['#/metronome', 'Metronome', 'With tap tempo', 'metronome']] as const).map(([h, n, d, ic]) => { const Ic = I[ic] as any; return (
         <a key={h} href={h} className="n-bigtool btn"><span className="i"><Ic /></span><b>{t(n)}</b><span>{t(d)}</span></a>) })}
     </div>
     {items.map(([h, n, d, ic, col]) => { const Ic = I[ic] as any; return <a key={h} href={h} className="n-songrow"><span className="n-thumb" style={{ color: col, width: 44, height: 44 }}><Ic style={{ width: 22 }} /></span><span className="n-grow"><span className="t" style={{ display: 'block' }}>{t(n)}</span><span className="n-small n-muted">{t(d)}</span></span><span className="n-muted">›</span></a> })}
@@ -203,7 +203,6 @@ function SettingsPage({ health }: { health: any }) {
       <div className="n-h2">{t('Chords')}</div>
       <div className="n-set">
         <label>{t('Chord complexity')} <select value={s.level} onChange={(e) => s.set({ level: e.target.value as any })}>{LEVELS.map((l) => <option key={l.id} value={l.id}>{t(l.name)} {'★'.repeat(l.stars)}</option>)}</select></label>
-        <label>{t('I am a')} <select value={s.role} onChange={(e) => s.set({ role: e.target.value as any })}><option value="musician">{t('Musician')}</option><option value="singer">{t('Singer')}</option></select></label>
         <label>{t('Default song view')} <select value={s.songView} onChange={(e) => s.set({ songView: e.target.value as any, rememberView: !!e.target.value })}>
           <option value="">{t('Ask for each song')}</option><option value="bars">{t('Bars')}</option><option value="beatgrid">{t('Beat grid')}</option><option value="sheet">{t('Chord sheet')}</option><option value="focus">{t('Focus line')}</option><option value="diagrams">{t('Diagrams')}</option></select></label>
         {s.instrument !== 'piano' && <label>{t("Tuning")} <select value={s.tuning} onChange={(e) => s.set({ tuning: e.target.value })}>
@@ -211,17 +210,13 @@ function SettingsPage({ health }: { health: any }) {
         <label>{t('Chord names')} <select value={s.notation} onChange={(e) => s.set({ notation: e.target.value as any })}>
           <option value="letters">C D E F G A B</option><option value="solfege">Do Re Mi Fa Sol La Si</option><option value="solfege_ar">دو ري مي فا صول لا سي</option></select></label>
         <label>{t("Note names")} <select value={s.flatsOverride} onChange={(e) => s.set({ flatsOverride: e.target.value as any })}><option value="auto">{t("Auto (from key)")}</option><option value="sharps">{t("Sharps")}</option><option value="flats">{t("Flats")}</option></select></label>
-        <label>{t('Color per chord')} <input type="checkbox" checked={s.chordColors} onChange={(e) => s.set({ chordColors: e.target.checked })} /></label>
         <label>{t('Pinned chord diagrams on songs')} <input type="checkbox" checked={s.diagramStrip} onChange={(e) => s.set({ diagramStrip: e.target.checked })} /></label>
         <label>{t("Left-handed diagrams")} <input type="checkbox" checked={s.leftHanded} onChange={(e) => s.set({ leftHanded: e.target.checked })} /></label>
         <label>{t("Reference pitch A4")} <input type="number" min={415} max={466} value={s.a4} onChange={(e) => s.set({ a4: +e.target.value })} /></label>
       </div>
       <div className="n-h2">{t('Lyrics')}</div>
       <div className="n-set">
-        <label>{t('Arabic songs')} <select value={s.arLyrics} onChange={(e) => s.set({ arLyrics: e.target.value as any })}><option value="ar">{t('Arabic')}</option><option value="ar+franco">{t('Arabic')} + Franco</option><option value="ar+en">{t('Arabic')} + {t('English')}</option></select></label>
-        <label>{t('English songs')} <select value={s.enLyrics} onChange={(e) => s.set({ enLyrics: e.target.value as any })}><option value="en">{t('English only')}</option><option value="en+arletters">{t('English')} + {t('Arabic letters')}</option><option value="en+ar">{t('English')} + {t('Arabic')}</option></select></label>
         <label>{t('Show lyrics on songs')} <input type="checkbox" checked={s.lyricsOn} onChange={(e) => s.set({ lyricsOn: e.target.checked })} /></label>
-        <div style={{ display: 'block' }}><span>{t('Franco letters')}</span><div className="n-small n-muted">ع 3 · خ 5 · ح 7 · ء 2 · ق q · ط 6 · غ 3'</div></div>
       </div>
       <div className="n-h2">{t('Song screen')}</div>
       <div className="n-set">
@@ -244,8 +239,8 @@ function SettingsPage({ health }: { health: any }) {
       {health ? (
         <table className="tbl small">
           <tbody>
-            {Object.entries(health.models).map(([k, v]) => <tr key={k}><td>{k}</td><td>{typeof v === 'boolean' ? (v ? '✓ ' + t('available') : '✗ ' + t('not installed')) : String(v)}</td></tr>)}
-            <tr><td>{t("max song length")}</td><td>{Math.round(health.limits.max_duration_s / 60)} min</td></tr>
+            {Object.entries(health.models || {}).map(([k, v]) => <tr key={k}><td>{k}</td><td>{typeof v === 'boolean' ? (v ? '✓ ' + t('available') : '✗ ' + t('not installed')) : String(v)}</td></tr>)}
+            <tr><td>{t("max song length")}</td><td>{health.limits ? Math.round(health.limits.max_duration_s / 60) + " min" : "–"}</td></tr>
           </tbody>
         </table>
       ) : <div className="n-muted">{t("Server unreachable (offline mode: cached songs only).")}</div>}

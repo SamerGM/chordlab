@@ -1,7 +1,9 @@
 // Listen live (NOW badge, likely next, hold, save as a song) and the Tuner (pick dial, amber ✓).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { LiveChordDetector, LiveResult } from '../audio/detect'
+import { LEVEL_QUALITIES, LiveChordDetector, LiveResult } from '../audio/detect'
+import { InstIcon } from '../ui/icons'
+import { StartBtn } from './Onboarding'
 import { freqToNote, MicInput, mpm, polyCheck, StringReading } from '../audio/tuner'
 import { display, noteName, notePc, safeParse, SHARPS } from '../chords'
 import { NowBadge, chordColor } from '../components/Views2'
@@ -34,9 +36,18 @@ function likelyNext(hist: string[], cur: string): string[] {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([l]) => l).filter((l) => l !== cur).slice(0, 3)
 }
 
-export function LivePage2({ embedded = false }: { embedded?: boolean } = {}) {
+/** the major key (pitch classes) that fits most of the chords heard so far — used to lock onto the key */
+function keyOf(hist: string[]): number[] | null {
+  if (hist.length < 4) return null
+  const pcs = hist.flatMap((h) => { const c = safeParse(h); return c && c.root !== null ? [c.root] : [] })
+  let best = -1, key = 0
+  for (let k = 0; k < 12; k++) { const sc = pcs.filter((r) => MAJ.includes((r - k + 12) % 12)).length; if (sc > best) { best = sc; key = k } }
+  return best >= pcs.length * 0.75 ? MAJ.map((x) => (key + x) % 12) : null
+}
+
+export function LivePage2({ embedded = false, inst: fixed }: { embedded?: boolean; inst?: Inst } = {}) {
   const st = useSettings()
-  const inst = (['guitar', 'piano', 'bass'].includes(st.instrument) ? st.instrument : 'guitar') as Inst
+  const inst = fixed || ((['guitar', 'piano', 'bass'].includes(st.instrument) ? st.instrument : 'guitar') as Inst)
   const [view, setView] = useState<Inst>(inst)
   const [on, setOn] = useState(false)
   const [r, setR] = useState<LiveResult | null>(null)
@@ -54,6 +65,7 @@ export function LivePage2({ embedded = false }: { embedded?: boolean } = {}) {
     try {
       const d = new LiveChordDetector()
       d.a4 = st.a4
+      d.allowed = LEVEL_QUALITIES[st.level] || LEVEL_QUALITIES.advanced
       d.onResult = (x) => { if (holdRef.current) return; setR(x); setHist((h) => (h[h.length - 1] === x.label || x.label === 'N' || x.confidence < 0.55 ? h : [...h.slice(-63), x.label])) }
       await d.start()
       det.current = d; setOn(true); setErr(''); setHist([])
@@ -88,12 +100,13 @@ export function LivePage2({ embedded = false }: { embedded?: boolean } = {}) {
       location.hash = `#/getting/${res.id}`
     } catch (e: any) { setErr(e.message) } finally { setSaving('') }
   }
+  useEffect(() => { if (det.current) det.current.keyPcs = keyOf(hist) }, [hist])
   const cur = r && r.label !== 'N' ? r.label : hist[hist.length - 1] || ''
   const next = useMemo(() => (cur ? likelyNext(hist, cur) : []), [hist, cur])
   return (
     <div className={embedded ? 'lv' : 'n-page lv'}>
       {!embedded ? <div className="n-top"><h1>{t('Listen live')}</h1>{on && <span className="lv-dot">● {t('Listening')}</span>}</div> : on && <div className="lv-dot" style={{ marginBottom: 6 }}>● {t('Listening')}</div>}
-      <div className="n-seg" style={{ marginBottom: 12 }}>{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={view === i ? 'on acc' : ''} onClick={() => setView(i)}>{t(INST_NAME[i])}</button>)}</div>
+      {!fixed && <div className="n-seg" style={{ marginBottom: 12 }}>{(['guitar', 'piano', 'bass'] as Inst[]).map((i) => <button key={i} className={view === i ? 'on acc' : ''} onClick={() => setView(i)}>{t(INST_NAME[i])}</button>)}</div>}
       <div className="lv-stage">
         {cur ? <>
           <div className="lv-now">{t('NOW')}{hold && <span> · {t('held')}</span>}</div>
@@ -215,19 +228,47 @@ export function TunerPage2() {
   )
 }
 
-/** Listen: one place for chords from an instrument, your voice live, and recording a melody. */
+/** Listen: 1) play an instrument or sing  2) which instrument to write the chords for  3) listen. */
 export function ListenPage({ mode: m0 }: { mode?: string }) {
-  const [mode, setMode] = useState<'chords' | 'voice' | 'record'>((['chords', 'voice', 'record'].includes(m0 || '') ? m0 : 'chords') as any)
+  const st = useSettings()
+  const first = m0 === 'voice' || m0 === 'record' ? 'sing' : m0 === 'chords' ? 'play' : ''
+  const [src, setSrc] = useState<'' | 'play' | 'sing'>(first as any)
+  const [step, setStep] = useState<1 | 2 | 3>(first ? 2 : 1)
+  const saved = (['guitar', 'piano', 'bass'].includes(st.listenInst || '') ? st.listenInst : ['guitar', 'piano', 'bass'].includes(st.instrument) ? st.instrument : 'guitar') as Inst
+  const [inst, setInst] = useState<Inst>(saved)
+  const [rec, setRec] = useState(m0 === 'record')
+  const back = () => (step === 3 ? setStep(2) : step === 2 ? setStep(1) : history.back())
+  const DESC: Partial<Record<Inst, string>> = { guitar: 'Chord boxes, capo and strumming', piano: "The chord's keys, with fingers", bass: 'Root notes for every chord' }
   return (
     <div className="n-page">
-      <div className="n-top"><h1>{t('Listen')}</h1></div>
-      <div className="n-seg lst-modes">
-        <button className={mode === 'chords' ? 'on acc' : ''} onClick={() => setMode('chords')}><I.live style={{ width: 16 }} /> {t('Instrument')}</button>
-        <button className={mode === 'voice' ? 'on acc' : ''} onClick={() => setMode('voice')}><I.sing style={{ width: 16 }} /> {t('My voice')}</button>
-        <button className={mode === 'record' ? 'on acc' : ''} onClick={() => setMode('record')}><I.mic style={{ width: 16 }} /> {t('Record melody')}</button>
-      </div>
-      <p className="n-small n-muted" style={{ margin: '0 2px 12px' }}>{mode === 'chords' ? t('Play guitar, piano or any instrument — see the chord, its shape, and what usually comes next.') : mode === 'voice' ? t('Sing or hum — see your note, the key, and chords that fit what you sing.') : t('Record a melody over a click and get a full chord chart and lead sheet.')}</p>
-      {mode === 'chords' ? <LivePage2 key="c" embedded /> : mode === 'voice' ? <LiveSing key="v" /> : <RecordSing key="r" />}
+      <div className="n-top">{step > 1 && <button className="n-iconbtn" onClick={back} aria-label={t('Back')}><I.back /></button>}
+        <h1>{t('Listen')}</h1>
+        {step === 3 && <span className="n-grow" />}{step === 3 && <span className="n-badge acc">{src === 'sing' ? t('Singing') : t('Playing')} · {t(INST_NAME[inst])}</span>}</div>
+      {step === 1 && <>
+        <div className="n-small n-muted" style={{ margin: '4px 2px 6px' }}>{t('Step {n} of {of}', { n: 1, of: 2 })}</div>
+        <h2 className="lst-h">{t('How should we find the chords?')}</h2>
+        <button className={'n-choice' + (src === 'play' ? ' on' : '')} onClick={() => { setSrc('play'); setStep(2) }}>
+          <span className="ic" style={{ background: '#FFB547' }}><I.logo style={{ width: 30, height: 32 }} /></span>
+          <span className="n-grow"><b>{t('Play an instrument')}</b><span>{t('Live chords as you play guitar, piano or anything')}</span></span><span className="hm-arr">›</span>
+        </button>
+        <button className={'n-choice' + (src === 'sing' ? ' on' : '')} onClick={() => { setSrc('sing'); setStep(2) }}>
+          <span className="ic"><I.mic style={{ width: 30, height: 30, color: '#7DD3FC' }} /></span>
+          <span className="n-grow"><b>{t('Sing or hum')}</b><span>{t('Chords that fit your melody')}</span></span><span className="hm-arr">›</span>
+        </button>
+      </>}
+      {step === 2 && <>
+        <div className="n-small n-muted" style={{ margin: '4px 2px 6px' }}>{t('Step {n} of {of}', { n: 2, of: 2 })}</div>
+        <h2 className="lst-h">{t('Write the chords for')}</h2>
+        {(['guitar', 'piano', 'bass'] as Inst[]).map((i) => (
+          <button key={i} className={'n-choice' + (inst === i ? ' on' : '')} onClick={() => setInst(i)}>
+            <span className="ic" style={{ height: 64 }}><InstIcon inst={i} size={i === 'piano' ? 46 : 54} /></span>
+            <span className="n-grow"><b>{t(INST_NAME[i])}</b><span>{t(DESC[i] || "")}</span></span><i className="tick" />
+          </button>))}
+        {src === 'sing' && <label className="n-toggle"><span className="n-grow">{t('Record a melody instead')}<div className="n-small n-muted">{t('Sing over a click, then get a full chord chart')}</div></span><button className={'n-switch' + (rec ? ' on' : '')} onClick={() => setRec(!rec)} /></label>}
+        <div style={{ marginTop: 16 }}><StartBtn label={t('Start listening')} onClick={() => { st.set({ listenInst: inst }); setStep(3) }} /></div>
+        <p className="n-small n-muted" style={{ textAlign: 'center' }}>{t('Remembered for next time')}</p>
+      </>}
+      {step === 3 && (src === 'play' ? <LivePage2 key={'c' + inst} embedded inst={inst} /> : rec ? <RecordSing key="r" /> : <LiveSing key="v" inst={inst as "guitar" | "piano" | "bass"} />)}
     </div>
   )
 }

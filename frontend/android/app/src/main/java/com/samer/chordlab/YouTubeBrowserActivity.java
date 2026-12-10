@@ -41,11 +41,69 @@ public class YouTubeBrowserActivity extends Activity {
         } catch (Exception e) { return false; }
     }
 
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        sc = "soundcloud".equals(getIntent().getStringExtra("site"));
+        webMode = "web".equals(getIntent().getStringExtra("site"));
+        int navy = Color.parseColor("#0D1220"), amber = Color.parseColor("#FFB547"), ink = Color.parseColor("#1A1206");
+
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0D1220"));
+        root.setBackgroundColor(navy);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+
+        // Chord Lab top bar: amber back bubble + search box (always there to search again)
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bar.setBackgroundColor(navy);
+        android.widget.ImageButton back = new android.widget.ImageButton(this);
+        back.setImageResource(R.drawable.ic_cl_back);
+        GradientDrawable bb = new GradientDrawable();
+        bb.setShape(GradientDrawable.OVAL);
+        bb.setColor(Color.argb(41, 255, 181, 71));
+        bb.setStroke(dp(1), Color.argb(90, 255, 181, 71));
+        back.setBackground(bb);
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> goBack());
+        bar.addView(back, new android.widget.LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        final android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint(webMode ? "Search the web" : sc ? "Search SoundCloud" : "Search YouTube");
+        search.setHintTextColor(Color.parseColor("#8B93A7"));
+        search.setTextColor(Color.parseColor("#E8ECF5"));
+        search.setTextSize(15);
+        search.setSingleLine(true);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        search.setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0);
+        search.setCompoundDrawablePadding(dp(8));
+        GradientDrawable sb = new GradientDrawable();
+        sb.setColor(Color.parseColor("#161D30"));
+        sb.setCornerRadius(dp(14));
+        sb.setStroke(dp(1), Color.parseColor("#2A3350"));
+        search.setBackground(sb);
+        search.setPadding(dp(12), 0, dp(12), 0);
+        search.setOnEditorActionListener((v, id, e) -> {
+            String q = search.getText().toString().trim();
+            if (q.isEmpty()) return true;
+            web.loadUrl(webMode ? "https://duckduckgo.com/?q=" + android.net.Uri.encode(q)
+                : sc ? "https://m.soundcloud.com/search?q=" + android.net.Uri.encode(q)
+                : "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q));
+            android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (im != null) im.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            search.clearFocus();
+            return true;
+        });
+        android.widget.LinearLayout.LayoutParams slp = new android.widget.LinearLayout.LayoutParams(0, dp(44), 1f);
+        slp.setMarginStart(dp(10));
+        bar.addView(search, slp);
+        col.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -56,23 +114,24 @@ public class YouTubeBrowserActivity extends Activity {
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { update(url); }
             @Override public void onPageFinished(WebView v, String url) { update(url); }
         });
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        col.addView(web, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
+        // Big, clear "Get chords" button across the bottom
         fab = new Button(this);
-        sc = "soundcloud".equals(getIntent().getStringExtra("site"));
-        webMode = "web".equals(getIntent().getStringExtra("site"));
-        fab.setText(webMode ? "Use the copied lyrics" : sc ? "♪  Get chords of this song" : "♪  Get chords of this video");
+        fab.setText(webMode ? "Use the copied lyrics" : sc ? "\u266A  Get the chords of this song" : "\u266A  Get the chords of this video");
         fab.setAllCaps(false);
-        fab.setTextColor(Color.parseColor("#1A1206"));
-        fab.setTextSize(16);
+        fab.setTextColor(ink);
+        fab.setTextSize(18);
+        fab.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#FFB547"));
-        bg.setCornerRadius(80);
+        bg.setColor(amber);
+        bg.setCornerRadius(dp(30));
+        bg.setStroke(dp(2), ink);
         fab.setBackground(bg);
-        fab.setElevation(12);
-        fab.setPadding(48, 24, 48, 24);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = 64;
+        fab.setElevation(dp(10));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(60), Gravity.BOTTOM);
+        lp.setMargins(dp(16), 0, dp(16), dp(24));
         root.addView(fab, lp);
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> {
@@ -111,6 +170,7 @@ public class YouTubeBrowserActivity extends Activity {
         setContentView(root);
         String q = getIntent().getStringExtra("query");
         boolean none = q == null || q.isEmpty();
+        if (!none) search.setText(q);
         if (webMode) { String u = getIntent().getStringExtra("url"); web.loadUrl(u == null || u.isEmpty() ? "https://duckduckgo.com/" : u); fab.setVisibility(View.VISIBLE); }
         else if (sc) web.loadUrl(none ? "https://m.soundcloud.com/" : "https://m.soundcloud.com/search?q=" + android.net.Uri.encode(q));
         else web.loadUrl(none ? "https://m.youtube.com/" : "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q));
@@ -118,14 +178,21 @@ public class YouTubeBrowserActivity extends Activity {
 
     private void update(String url) {
         current = url;
-        fab.setVisibility(webMode || (sc ? isTrack(url) : isVideo(url)) ? View.VISIBLE : View.GONE);
+        boolean show = webMode || (sc ? isTrack(url) : isVideo(url));
+        if (show && fab.getVisibility() != View.VISIBLE) {
+            fab.setVisibility(View.VISIBLE);
+            fab.setScaleX(.85f); fab.setScaleY(.85f);
+            fab.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
+        } else if (!show) fab.setVisibility(View.GONE);
+    }
+
+    private void goBack() {
+        if (web.canGoBack()) web.goBack();
+        else { setResult(RESULT_CANCELED); finish(); }
     }
 
     @Override
-    public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else { setResult(RESULT_CANCELED); super.onBackPressed(); }
-    }
+    public void onBackPressed() { goBack(); }
 
     @Override
     protected void onDestroy() { web.destroy(); super.onDestroy(); }

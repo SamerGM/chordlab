@@ -227,7 +227,7 @@ export default function ExportPage({ songId, setlistId, query }: { songId?: stri
 
   return (
     <div className="ex-wrap">
-      <div className="n-top"><button className="n-iconbtn" onClick={() => history.back()}><I.back /></button><b className="n-grow">{t('Export')}{setlistId ? ` · ${setName}` : ''}</b>
+      <div className="n-top"><button className="n-iconbtn" aria-label={t('Back')} onClick={() => history.back()}><I.back /></button><b className="n-grow">{t('Export')}{setlistId ? ` · ${setName}` : ''}</b>
         <span className="n-small n-muted">{pages.length} {t(pages.length === 1 ? 'page' : 'pages')}</span></div>
 
       <div className="ex-layouts">
