@@ -56,11 +56,11 @@ public class YouTubeBrowserActivity extends Activity {
         col.setOrientation(android.widget.LinearLayout.VERTICAL);
 
         // Chord Lab top bar: amber back bubble + search box (always there to search again)
-        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
-        bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(12), dp(8), dp(12), dp(8));
-        bar.setBackgroundColor(navy);
+        android.widget.LinearLayout topBar = new android.widget.LinearLayout(this);
+        topBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        topBar.setBackgroundColor(navy);
         android.widget.ImageButton back = new android.widget.ImageButton(this);
         back.setImageResource(R.drawable.ic_cl_back);
         GradientDrawable bb = new GradientDrawable();
@@ -70,7 +70,7 @@ public class YouTubeBrowserActivity extends Activity {
         back.setBackground(bb);
         back.setContentDescription("Back");
         back.setOnClickListener(v -> goBack());
-        bar.addView(back, new android.widget.LinearLayout.LayoutParams(dp(42), dp(42)));
+        topBar.addView(back, new android.widget.LinearLayout.LayoutParams(dp(42), dp(42)));
 
         final android.widget.EditText search = new android.widget.EditText(this);
         search.setHint(webMode ? "Search the web" : sc ? "Search SoundCloud" : "Search YouTube");
@@ -101,8 +101,8 @@ public class YouTubeBrowserActivity extends Activity {
         });
         android.widget.LinearLayout.LayoutParams slp = new android.widget.LinearLayout.LayoutParams(0, dp(44), 1f);
         slp.setMarginStart(dp(10));
-        bar.addView(search, slp);
-        col.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        topBar.addView(search, slp);
+        col.addView(topBar, new android.widget.LinearLayout.LayoutParams(-1, -2));
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
