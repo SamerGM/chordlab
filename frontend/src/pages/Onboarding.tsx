@@ -79,7 +79,7 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
   const [helpers, setHelpers] = useState<Helpers>(DEF.helpers)
   const [fromSummary, setFromSummary] = useState(false)
   const essential: Step[] = ['inst', 'level']
-  const personal: Step[] = ['view', 'shapes', 'names']
+  const personal: Step[] = ['view', 'names']
   const flow: Step[] = [...essential, ...personal, 'summary']
   const total = flow.length - 1
   const idx = flow.indexOf(step)
@@ -271,7 +271,6 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
   const onCount = [helpers.diagramStrip, helpers.autoScroll, helpers.lyricsOn].filter(Boolean).length
   const rows: [Step, string, string][] = [
     ['view', 'Song view', VIEW_OPTS.find((v) => v.id === view)!.name],
-    ...(role === 'musician' ? [['shapes', 'Chord shapes', shapes === 'easy' ? (inst === 'piano' ? 'Root position' : inst === 'bass' ? 'Root on the low strings' : 'Easiest shapes') : inst === 'piano' ? '1st inversion' : inst === 'bass' ? 'Root nearest the last note' : 'Barre shapes'] as [Step, string, string]] : []),
     ['names', 'Chord names', nm(names)],
   ]
   return (

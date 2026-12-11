@@ -157,11 +157,19 @@ function MetroCtl() {
   const [bpm, setBpm] = useState(() => { try { return JSON.parse(localStorage.getItem('chordlab.metronome') || '{}').bpm || 96 } catch { return 96 } })
   const [beat, setBeat] = useState(-1)
   const clk = useClick(setBeat)
-  const set = (b: number) => { const v = Math.max(30, Math.min(300, b)); setBpm(v); clk.setBpm(v) }
+  const set = (b: number) => { const v = Math.max(30, Math.min(300, b)); setBpm(v); clk.setBpm(v); try { localStorage.setItem('chordlab.metronome', JSON.stringify({ bpm: v })) } catch { /* private */ } }
+  const taps = useRef<number[]>([])
+  const tap = () => {
+    const now = performance.now()
+    if (taps.current.length && now - taps.current[taps.current.length - 1] > 2500) taps.current = []
+    taps.current.push(now)
+    if (taps.current.length >= 2) { const d = taps.current.slice(-6), gaps = d.slice(1).map((x, i) => x - d[i]); set(Math.round(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length))) }
+  }
   return <>
     <span className={'pl-metro' + (clk.on ? ' on' : '')}>
       <button className="mt" onClick={() => (clk.on ? clk.stop() : clk.start(bpm))} aria-label={clk.on ? t('Metronome on') : t('Metronome off')}><I.metronome /><i className={'pl-beat' + (beat === 0 ? ' acc' : beat > 0 ? ' on' : '')} /></button>
       <button onClick={() => set(bpm - 2)} aria-label="−">−</button><b>{bpm}</b><button onClick={() => set(bpm + 2)} aria-label="+">+</button>
+      <button className="tap" onPointerDown={(e) => { e.preventDefault(); tap() }}>{t('Tap')}</button>
     </span>
   </>
 }
@@ -225,13 +233,13 @@ function PianoPlay({ sound }: { sound: string }) {
   const st = useSettings()
   const [synth, setSynth] = useState<WorkletSynthesizer | null>(null)
   const [err, setErr] = useState('')
-  const [root, setRoot] = useState(0)
-  const [scale, setScale] = useState('major')
+  const root = 0
+  const scale = 'major'
   const [sustain, setSustain] = useState(false)
   const [tr, setTr] = useState(0) // transpose: the keys you press sound this many semitones higher / lower
   const [down, setDown] = useState<Set<number>>(new Set())
   const [oct, setOct] = useState(3)
-  const flats = st.flatsOverride === 'flats' || (st.flatsOverride !== 'sharps' && isFlatKey(root, scale === 'minor' || scale === 'nahawand' || scale === 'kurd'))
+  const flats = st.flatsOverride === 'flats'
   const prog = PIANO_SOUNDS.find((o) => o.id === sound)?.prog ?? 0
   useEffect(() => { getSynth().then(({ synth }) => { synth.programChange(0, prog); setSynth(synth) }).catch((e) => setErr(String(e?.message || e))) }, [prog])
   useEffect(() => { synth?.controllerChange(0, 64 as any, sustain ? 127 : 0) }, [sustain, synth])
@@ -252,30 +260,51 @@ function PianoPlay({ sound }: { sound: string }) {
   const hl = (m: number) => scalePcs.includes(m % 12)
   const isRoot = (m: number) => m % 12 === root
   const names = flats ? FLATS : SHARPS
+  // the chords of the key (major, minor, dim…): tap one = play it and light its keys on the piano
+  const chords = scaleChords(root, scale, flats)
+  const [chord, setChord] = useState('')
+  const voice = (c: string, base: number) => {
+    const p = parse(c); if (p.root === null) return []
+    const pcs = pitchClasses(p), r0 = base + ((p.root - base % 12 + 12) % 12)
+    const ms: number[] = [r0]
+    for (const pc of pcs.filter((x) => x !== p.root)) { let m = ms[ms.length - 1] + 1; while (m % 12 !== pc) m++; ms.push(m) }
+    return ms
+  }
+  const chordKeys = useMemo(() => (chord ? voice(chord, lo) : []), [chord, lo])
+  const [slide, setSlide] = useState('')
+  const moveOct = (d: number) => { const n = Math.max(1, Math.min(6, oct + d)); if (n === oct) return; setSlide(d > 0 ? 'r' : 'l'); setOct(n) }
+  const playChord = (c: string) => {
+    const ms = voice(c, lo); if (!ms.length) return
+    ms.forEach((m) => { synth?.noteOn(0, m + trRef.current, 92); window.setTimeout(() => synth?.noteOff(0, m + trRef.current), 1400) })
+    setChord(c)
+  }
+  // plain white / black keys: only the chord you tapped and your fingers light up
+  const keyCls = (m: number) => down.has(m) ? ' down' : chordKeys.includes(m) ? ' ch' : ''
 
   return (
     <div className="pl-stage">
       <div className="pl-tb">
-        <TopBack /><b className="pl-tb-name">{t('Piano')}</b>
-        <KeyControls root={root} setRoot={setRoot} scale={scale} setScale={setScale} flats={flats} />
-        <span className="pl-bpm" title={t('Transpose')}><small>{t('Transpose')}</small><button onClick={() => setTr(Math.max(-12, tr - 1))}>−</button><b>{tr > 0 ? '+' + tr : tr}</b><button onClick={() => setTr(Math.min(12, tr + 1))}>+</button></span>
-        <button className={'pl-tog' + (sustain ? ' on' : '')} onClick={() => setSustain(!sustain)}>{t('Sustain')}</button>
+        <TopBack />
+        <span className={'pl-metro' + (tr ? ' on' : '')} title={t('Transpose')}><span className="lbl">{t('Transpose')}</span><button onClick={() => setTr(Math.max(-12, tr - 1))} aria-label="−">−</button><b>{tr > 0 ? '+' + tr : tr}</b><button onClick={() => setTr(Math.min(12, tr + 1))} aria-label="+">+</button></span>
+        <button className={'pl-tog pl-pill' + (sustain ? ' on' : '')} onClick={() => setSustain(!sustain)}>{t('Sustain')}</button>
         <MetroCtl />
       </div>
       {err && <p className="err">{err}</p>}
       <div className="pl-mid">
         <div className="pl-left">
-          <div className="pl-scale">{scalePcs.map((pc, i) => <span key={i} className={i === 0 ? 'r' : ''}>{display(names[pc], flats)}</span>)}<button className="pl-tog" onClick={() => scalePcs.concat([root]).forEach((pc, i) => window.setTimeout(() => { const m = lo + ((pc - lo % 12 + 12) % 12) + (i === 7 ? 12 : 0); on(m, 90); window.setTimeout(() => off(m), 300) }, i * 320))}>▶ {t('Play the scale')}</button>
+          <div className="pl-all">{(['m', ''] as const).map((q) => <div key={q} className={'pl-allrow' + (q ? ' mi' : ' ma')}>
+            {names.map((n) => { const c = n + q; return <button key={c} className={(chord === c ? 'on' : '') + ''} onPointerDown={(e) => { e.preventDefault(); playChord(c) }}>{display(c, flats)}</button> })}
+          </div>)}
             {tr !== 0 && <em className="pl-trnote">{t('Sounds in {k}', { k: display(names[(root + tr + 120) % 12], flats) })}</em>}</div>
         </div>
       </div>
       <div className="pl-kbwrap">
-        <button className="pl-oct" onClick={() => setOct(Math.max(1, oct - 1))} aria-label={t('Lower')}>‹</button>
-        <div className="pl-kb" onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}>
-          {whites.map((m, i) => <div key={m} data-m={m} className={'w' + (down.has(m) ? ' down' : hl(m) ? (isRoot(m) ? ' root' : ' hl') : '')} style={{ left: `${i * ww}%`, width: `${ww}%` }}>{(m % 12 === 0 || hl(m)) && <span>{noteName(m, flats).replace(m % 12 === 0 && !hl(m) ? /$^/ : /\d/, '')}</span>}</div>)}
-          {keys.filter((m) => BLACK.includes(m % 12)).map((m) => { const i = whites.indexOf(m - 1); return <div key={m} data-m={m} className={'b' + (down.has(m) ? ' down' : hl(m) ? (isRoot(m) ? ' root' : ' hl') : '')} style={{ left: `${(i + 1) * ww - ww * 0.3}%`, width: `${ww * 0.6}%` }} /> })}
+        <button className="pl-oct" disabled={oct <= 1} onClick={() => moveOct(-1)} aria-label={t('Lower')}>‹<small>C{oct - 1}</small></button>
+        <div key={oct} className={'pl-kb' + (slide ? ' sl-' + slide : '')} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}>
+          {whites.map((m, i) => <div key={m} data-m={m} className={'w' + keyCls(m)} style={{ left: `${i * ww}%`, width: `${ww}%` }}><span>{m % 12 === 0 ? noteName(m, flats) : noteName(m, flats).replace(/\d/, '')}</span></div>)}
+          {keys.filter((m) => BLACK.includes(m % 12)).map((m) => { const i = whites.indexOf(m - 1); return <div key={m} data-m={m} className={'b' + keyCls(m)} style={{ left: `${(i + 1) * ww - ww * 0.3}%`, width: `${ww * 0.6}%` }} /> })}
         </div>
-        <button className="pl-oct" onClick={() => setOct(Math.min(5, oct + 1))} aria-label={t('Higher')}>›</button>
+        <button className="pl-oct" disabled={oct >= 6} onClick={() => moveOct(1)} aria-label={t('Higher')}>›<small>C{oct + 1}</small></button>
       </div>
     </div>
   )
@@ -389,29 +418,57 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
   const grooves = groovesFor(inst)
   useEffect(() => { preload(pads.map(padUrl)) }, [])
   useEffect(() => { try { localStorage.setItem(LKEY(inst, set), JSON.stringify(pads)) } catch { /* private */ } }, [pads])
-  const flash = (keys: string[]) => { setLit(new Set(keys)); window.setTimeout(() => setLit((l) => (l.size && keys.every((k) => l.has(k)) ? new Set() : l)), 110) }
+  const flash = (keys: string[]) => {
+    setLit((l) => { const n = new Set(l); keys.forEach((k) => n.add(k)); return n })
+    window.setTimeout(() => setLit((l) => { const n = new Set(l); keys.forEach((k) => n.delete(k)); return n }), 110)
+  }
   useEffect(() => {
     if (!groove) return
     const g = grooves.find((x) => x.id === groove)!
     return startGroove(padsRef.current, g, () => bpmRef.current, flash)
   }, [groove, pads])
-  // tap = play. Hold a pad (0.35 s) and drag it onto another pad to swap them — any time, no Arrange mode.
-  const hold = useRef<{ i: number; timer: number; id: number } | null>(null)
-  const padAt = (e: React.PointerEvent) => { const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null; const d = el?.closest('[data-i]') as HTMLElement | null; return d ? +d.dataset.i! : null }
+  // Change order: press a pad and drag it — it follows the finger and swaps with the pad it is dropped on.
+  // Listens on the whole window, so it works with Android touch (no pointer-capture problems).
+  const ghostOn = useRef(false) // only one pad can be lifted at a time
+  // how many fingers are on the screen: a pad only lifts when it is the only finger (playing with several never moves pads)
+  const fingers = useRef(0)
+  useEffect(() => {
+    const d = () => { fingers.current++ }, u = () => { fingers.current = Math.max(0, fingers.current - 1) }
+    window.addEventListener('pointerdown', d, true); window.addEventListener('pointerup', u, true); window.addEventListener('pointercancel', u, true)
+    return () => { window.removeEventListener('pointerdown', d, true); window.removeEventListener('pointerup', u, true); window.removeEventListener('pointercancel', u, true) }
+  }, [])
+  const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number; label: string } | null>(null)
+  const padAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y) as HTMLElement | null; const d = el?.closest('[data-i]') as HTMLElement | null; return d ? +d.dataset.i! : null }
+  // lift a pad and follow the finger until it is dropped on another pad
+  const startDrag = (i: number, r: DOMRect, x0: number, y0: number, px: number, py: number, pid: number) => {
+    const dx = x0 - r.left, dy = y0 - r.top
+    let over: number | null = padAt(px, py)
+    ghostOn.current = true
+    setDrag({ from: i, over }); setGhost({ x: px - dx, y: py - dy, w: r.width, h: r.height, label: padsRef.current[i].label })
+    navigator.vibrate?.(20)
+    const mv = (ev: PointerEvent) => { if (ev.pointerId !== pid) return; ev.preventDefault(); setGhost((g) => g && { ...g, x: ev.clientX - dx, y: ev.clientY - dy }); const o = padAt(ev.clientX, ev.clientY); if (o !== over) { over = o; setDrag({ from: i, over: o }) } }
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end)
+      if (over !== null && over !== i) setPads((ps) => { const n = [...ps];[n[i], n[over!]] = [n[over!], n[i]]; return n })
+      setDrag(null); setGhost(null); ghostOn.current = false
+    }
+    window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end)
+  }
   const down = (i: number, e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('.pl-pen')) return
-    e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
-    const p = pads[i], r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const v = 0.55 + 0.45 * (1 - Math.abs((e.clientY - r.top) / r.height - 0.5) * 2)
-    hitPad(p, v); flash([p.key])
-    if (hold.current) clearTimeout(hold.current.timer)
-    hold.current = { i, id: e.pointerId, timer: window.setTimeout(() => { setDrag({ from: i, over: i }); navigator.vibrate?.(15) }, 350) }
-  }
-  const move = (e: React.PointerEvent) => { if (!drag) return; const o = padAt(e); if (o !== drag.over) setDrag({ ...drag, over: o }) }
-  const up = () => {
-    if (hold.current) { clearTimeout(hold.current.timer); hold.current = null }
-    if (drag && drag.over !== null && drag.over !== drag.from) { const n = [...pads];[n[drag.from], n[drag.over]] = [n[drag.over], n[drag.from]]; setPads(n) }
-    setDrag(null)
+    e.preventDefault()
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY
+    const pid = e.pointerId
+    if (sounds) { startDrag(i, r, x0, y0, x0, y0, pid); return } // Change order mode: drag straight away
+    // play the sound now; if the finger stays down ~0.4 s, the pad lifts and can be dragged anywhere
+    const p = pads[i]
+    hitPad(p, 0.55 + 0.45 * (1 - Math.abs((y0 - r.top) / r.height - 0.5) * 2)); flash([p.key])
+    let px = x0, py = y0
+    const track = (ev: PointerEvent) => { if (ev.pointerId === pid) { px = ev.clientX; py = ev.clientY } }
+    const cancel = (ev?: PointerEvent) => { if (ev && ev.pointerId !== pid) return; clearTimeout(timer); window.removeEventListener('pointermove', track); window.removeEventListener('pointerup', cancel); window.removeEventListener('pointercancel', cancel) }
+    const timer = window.setTimeout(() => { if (ghostOn.current || fingers.current > 1) { cancel(); return } cancel(); startDrag(i, r, x0, y0, px, py, pid) }, 400)
+    window.addEventListener('pointermove', track); window.addEventListener('pointerup', cancel); window.addEventListener('pointercancel', cancel)
   }
   const choices = useMemo(() => {
     const base = padsFor(inst, set), extra = inst === 'percussion' ? PERC_EXTRA : inst === 'tabla' ? TABLA_EXTRA : []
@@ -423,24 +480,17 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
   return (
     <div className="pl-stage">
       <div className="pl-tb">
-        <TopBack /><b className="pl-tb-name">{t(title)}</b>
-        <select className="pl-sel" value={groove} onChange={(e) => setGroove(e.target.value)} aria-label={t('Groove')}><option value="">{t('Groove: off')}</option>{grooves.map((g) => <option key={g.id} value={g.id}>{t(g.name)}</option>)}</select>
-        <span className="pl-bpm"><button onClick={() => setBpm(Math.max(50, bpm - 4))}>−</button><b>{bpm}</b><small>BPM</small><button onClick={() => setBpm(Math.min(200, bpm + 4))}>+</button></span>
-        <button className={'pl-tog' + (groove ? ' on' : '')} onClick={() => setGroove(groove ? '' : grooves[0].id)}>{groove ? '■ ' + t('Stop') : '▶ ' + t('Play')}</button>
-        <span className="n-grow" />
-        {sounds && <button className="pl-tog" onClick={() => setPads(padsFor(inst, set))}>{t('Reset layout')}</button>}
-        <button className={'pl-tog' + (sounds ? ' on' : '')} onClick={() => setSounds(!sounds)}><I.edit />{sounds ? t('Done') : t('Pad sounds')}</button>
+        <TopBack /><MetroCtl />
       </div>
-      <p className="pl-hint">{sounds ? t('Tap the pencil on a pad to change its sound') : t('Hold a pad and drag it onto another to swap them')}</p>
-      <div className={'pl-pads' + (sounds ? ' arr' : '') + (drag ? ' dragging' : '')} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <div className={'pl-pads' + (sounds ? ' arr' : '') + (drag ? ' dragging' : '')}>
         {pads.map((p, i) => (
           <button key={i} data-i={i} className={'pl-pad' + (lit.has(p.key) ? ' lit' : '') + (drag?.from === i ? ' drag' : '') + (drag && drag.over === i && drag.from !== i ? ' tgt' : '')}
             onPointerDown={(e) => down(i, e)}>
             <b>{t(p.label)}</b>
-            {sounds && <span className="pl-pen" role="button" aria-label={t('Change sound')} onPointerDown={(e) => { e.stopPropagation() }} onClick={(e) => { e.stopPropagation(); setEdit(i) }}><I.edit /></span>}
           </button>
         ))}
       </div>
+      {ghost && <div className="pl-ghost" style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }}><b>{t(ghost.label)}</b></div>}
       {edit !== null && <div className="n-scrim" onClick={() => setEdit(null)}>
         <div className="n-sheetbox pl-sheet" onClick={(e) => e.stopPropagation()}>
           <div className="n-top"><h1 style={{ fontSize: 17 }}>{t('Change sound')} · {t(pads[edit].label)}</h1><button className="pl-tb-back" onClick={() => setEdit(null)} aria-label={t("Close")}><I.close /></button></div>

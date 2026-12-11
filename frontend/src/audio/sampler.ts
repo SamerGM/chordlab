@@ -1,4 +1,4 @@
-import { limiter } from './engine'
+import { softClip } from './engine'
 // Sample-based instruments for the Play tab: real recordings in public/instruments (see CREDITS.txt there).
 // Pitched sounds hold a handful of notes; any other note is played from the nearest one at a shifted rate.
 // Pads (drums, percussion, tabla) are one-shots. Electric sounds go through a small amp + effects chain.
@@ -10,7 +10,11 @@ let man: Promise<Manifest> | null = null
 const bufs = new Map<string, Promise<AudioBuffer | null>>()
 
 export function audio(): AudioContext {
-  if (!ctx) ctx = new AudioContext({ latencyHint: 'interactive' })
+  if (!ctx) {
+    ctx = new AudioContext({ latencyHint: 'interactive' })
+    // keep the audio path awake so the first tap after a pause is not late (Android sleeps idle audio)
+    const k = ctx.createConstantSource(), z = ctx.createGain(); z.gain.value = 0; k.connect(z).connect(ctx.destination); k.start()
+  }
   if (ctx.state !== 'running') ctx.resume().catch(() => {})
   return ctx
 }
@@ -18,17 +22,31 @@ let masterOut: GainNode | null = null
 /** Everything the Play tab and the metronome make goes through here: a volume, then a limiter (no clipping). */
 export function master(): GainNode {
   const c = audio()
-  if (!masterOut) { masterOut = c.createGain(); masterOut.gain.value = 0.85; masterOut.connect(limiter(c)) }
+  if (!masterOut) { masterOut = c.createGain(); masterOut.gain.value = 0.85; masterOut.connect(softClip(c)) }
   return masterOut
 }
 export function manifest(): Promise<Manifest> {
   if (!man) man = fetch('instruments/manifest.json').then((r) => r.json())
   return man
 }
+/** MP3 files start with ~25–40 ms of silence (encoder padding). Cut it so a tap sounds at once. */
+function trimStart(b: AudioBuffer): AudioBuffer {
+  const d = b.getChannelData(0)
+  let peak = 0
+  for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v }
+  const th = peak * 0.02
+  let i = 0
+  while (i < d.length && Math.abs(d[i]) < th) i++
+  i = Math.max(0, i - Math.round(b.sampleRate * 0.001)) // keep 1 ms before the attack
+  if (i < 16) return b
+  const out = new AudioBuffer({ length: b.length - i, numberOfChannels: b.numberOfChannels, sampleRate: b.sampleRate })
+  for (let ch = 0; ch < b.numberOfChannels; ch++) out.copyToChannel(b.getChannelData(ch).subarray(i), ch)
+  return out
+}
 function load(url: string): Promise<AudioBuffer | null> {
   let p = bufs.get(url)
   if (!p) {
-    p = fetch(url).then((r) => r.arrayBuffer()).then((a) => new Promise<AudioBuffer>((res, rej) => audio().decodeAudioData(a, res, rej))).catch(() => null)
+    p = fetch(url).then((r) => r.arrayBuffer()).then((a) => new Promise<AudioBuffer>((res, rej) => audio().decodeAudioData(a, res, rej))).then(trimStart).catch(() => null)
     bufs.set(url, p)
   }
   return p

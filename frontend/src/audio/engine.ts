@@ -7,6 +7,16 @@ export interface Track { name: string; buffer: AudioBuffer; gain: number; mute: 
 
 const BUF = 4096
 
+/** Zero-delay protection for the play instruments: a gentle curve that rounds off peaks instead of clipping
+ *  (a compressor needs ~6 ms look-ahead, which you feel on a drum pad). */
+export function softClip(c: BaseAudioContext): AudioNode {
+  const w = c.createWaveShaper(), n = 2048, curve = new Float32Array(n)
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.abs(x) < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((Math.abs(x) - 0.7) / 0.3)) }
+  w.curve = curve; w.oversample = 'none'
+  w.connect(c.destination)
+  return w
+}
+
 /** A brick-wall style limiter: keeps peaks under 0 dBFS so speakers do not crackle. */
 export function limiter(c: BaseAudioContext): AudioNode {
   const k = c.createDynamicsCompressor()
