@@ -35,7 +35,7 @@ function Head({ n, of, onBack }: { n: number; of: number; onBack?: () => void })
   return (
     <>
       <div className="n-row" style={{ gap: 10 }}>
-        {onBack ? <button className="n-iconbtn" onClick={onBack} aria-label={t('Back')}><I.back /></button> : <span style={{ width: 42 }} />}
+        {onBack ? <button className="n-iconbtn" onClick={onBack} aria-label={t('Back')}><I.back /></button> : <span style={{ width: 42, height: 42, flex: 'none' }} />}
         <div className="steps" style={{ flex: 1, marginTop: 0 }}>{Array.from({ length: of }).map((_, i) => <i key={i} className={i < n ? 'on' : ''} />)}</div>
       </div>
       <div className="n-small n-muted" style={{ marginTop: 12 }}>{t('Step {n} of {of}', { n, of })}</div>
@@ -107,7 +107,6 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
   const foot = (canSkip = true) => (
     <div className="foot">
       <button className="primary n-btn block" onClick={next}>{only ? t('Save') : fromSummary ? t('Done') : t('Continue')}</button>
-      {canSkip && !fromSummary && !only && <div className="ob-skips"><button className="n-btn ghost" onClick={next}>{t('Skip')}</button><button className="n-btn ghost" onClick={skipAll}>{t('Skip all')}</button></div>}
     </div>
   )
   const pHead = (title: string, sub: string) => {
@@ -283,7 +282,7 @@ export function Onboarding({ only }: { only?: 'view' } = {}) {
         <div><span>{t('Chord level')}</span><b>{t(LEVELS.find((l) => l.id === level)!.name)}</b><button className="n-chipbtn" onClick={() => { setFromSummary(true); go('level') }}>{t('Change')}</button></div>
         {rows.map(([st, n, v]) => <div key={st}><span>{t(n)}</span><b>{t(v)}</b><button className="n-chipbtn" onClick={() => { setFromSummary(true); go(st) }}>{t('Change')}</button></div>)}
       </div>
-      <div className="foot"><StartBtn onClick={() => finish()} /></div>
+      <div className="foot"><button className="primary n-btn block" onClick={() => finish()}>{t("Let's start")}</button></div>
     </div>
   )
 }

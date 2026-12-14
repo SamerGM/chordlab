@@ -1,7 +1,7 @@
 // What each Play instrument can sound like (the "Choose a sound" step) and the default pad layouts.
 import type { Fx } from './sampler'
 
-export type PlayInst = 'piano' | 'guitar' | 'drums' | 'percussion' | 'tabla'
+export type PlayInst = 'piano' | 'guitar' | 'drums' | 'percussion' | 'tabla' | 'cajon'
 export type GuitarKind = 'acoustic' | 'electric' | 'bass'
 export type SoundOpt = { id: string; name: string; desc: string; icon: string; isNew?: boolean }
 
@@ -19,6 +19,7 @@ export const GUITAR_SOUNDS: Record<GuitarKind, (SoundOpt & { base: string; fx: F
 
 export const DRUM_KITS: SoundOpt[] = [{ id: 'kit-room', name: 'Room', desc: 'Live, natural room sound', icon: 'home' }]
 export const PERC_SETS: SoundOpt[] = [{ id: 'real', name: 'Real instruments', desc: 'Recorded bongos, shaker, tambourine', icon: 'hand' }]
+export const CAJON_SETS: SoundOpt[] = [{ id: 'CJ1', name: 'Cajon', desc: 'Real cajon recording', icon: 'drum' }]
 export const TABLA_SETS: SoundOpt[] = [{ id: 'TB1', name: 'Egyptian tabla', desc: 'Real Egyptian tabla recording', icon: 'drum' }]
 
 /** a pad: a slot key (used by grooves), its label and the sample it plays */
@@ -27,18 +28,23 @@ const P = (key: string, label: string, set: string, file: string, gain?: number)
 
 export function drumPads(kit: string): Pad[] {
   const k = (key: string, label: string) => P(key, label, kit, key)
-  return [k('crash', 'Crash'), k('hatc', 'Hi-hat'), k('hato', 'Open hat'), k('ride', 'Ride'), k('tomh', 'High tom'), k('tomm', 'Mid tom'),
-    k('kick', 'Kick'), k('snare', 'Snare'), k('rim', 'Rim'), k('clap', 'Clap'), k('tamb', 'Tambourine'), k('toml', 'Floor tom')]
+  // picked by ear (Dec 2026): splash as 2nd crash, 4 toms, Power-kit side stick as the rim; no clap or tambourine
+  return [k('crash', 'Crash'), k('hatc', 'Hi-hat'), k('ride', 'Ride'), k('rim2', 'Rim'), k('crash2', 'Splash'), k('hato', 'Open hat'),
+    k('kick', 'Kick'), k('snare', 'Snare'), k('tomh', 'Tom 1'), k('tomhm', 'Tom 2'), k('tomm', 'Tom 3'), k('toml', 'Tom 4')]
 }
+/** percussion (Dec 2026): congas, bongos, tambourine and shaker — real recordings (VCSL, CC0). Cajon has its own instrument. */
 export function percPads(_set = 'real'): Pad[] {
   return [
-    P('bh', 'Bongo high', 'BG1', 'high-open'), P('bhm', 'Bongo high muted', 'BG1', 'high-muted'),
-    P('bl', 'Bongo low', 'BG1', 'low-open'), P('blm', 'Bongo low muted', 'BG1', 'low-muted'),
-    P('broll', 'Bongo roll', 'BG1', 'high-roll'), P('clap', 'Claps', 'HC1', 'clap'),
-    P('tamb', 'Tambourine', 'TM1', 'hit'), P('shk', 'Shaker', 'SH1', 'down', 0.8),
-    P('clv', 'Claves', 'CL1', 'hit'), P('cow', 'Cowbell', 'CW1', 'open'),
-    P('ago', 'Agogo', 'AG1', 'high'), P('tri', 'Triangle', 'TR1', 'open', 0.9),
+    P('bh', 'Bongo high', 'BG1', 'high-open'), P('bhm', 'Bongo high muted', 'BG1', 'high-muted'), P('bl', 'Bongo low', 'BG1', 'low-open'), P('blm', 'Bongo low muted', 'BG1', 'low-muted'),
+    P('tambo', 'Tambourine open', 'TM4', 'open'), P('tambc', 'Tambourine closed', 'TM4', 'closed'),
+    P('cgh', 'Conga high', 'CG2', 'high', 0.85), P('cghm', 'Conga high muted', 'CG2', 'high-muted', 0.85), P('cgl', 'Conga low', 'CG2', 'low', 0.85), P('cglm', 'Conga low muted', 'CG2', 'low-muted', 0.85),
+    P('shko', 'Shaker open', 'SH4', 'open', 0.8), P('shkc', 'Shaker closed', 'SH4', 'closed', 0.8),
   ]
+}
+/** cajon: 6 big pads — bass, slap and tone, loud and soft */
+export function cajonPads(_set = 'CJ1'): Pad[] {
+  return [P('cjb', 'Bass', 'CJ1', 'bass'), P('cjs', 'Slap', 'CJ1', 'slap'), P('cjt', 'Tone', 'CJ1', 'tone'),
+    P('cjbs', 'Bass soft', 'CJ1', 'bass-soft'), P('cjss', 'Slap soft', 'CJ1', 'slap-soft'), P('cjts', 'Tone soft', 'CJ1', 'tone-soft')]
 }
 /** extra sounds a percussion pad can be changed to (✎ in Arrange) */
 export const PERC_EXTRA: Pad[] = [

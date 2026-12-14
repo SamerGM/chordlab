@@ -8,7 +8,7 @@ import { getSynth } from '../audio/synth'
 import { audio, hitPad, padUrl, Pitched, preload } from '../audio/sampler'
 import {
   DRUM_GROOVES, DRUM_KITS, drumPads, Groove, GUITAR_SOUNDS, GuitarKind, Pad, PERC_EXTRA, PERC_GROOVES, PERC_SETS, percPads, PIANO_SOUNDS,
-  PlayInst, SoundOpt, TABLA_EXTRA, TABLA_GROOVES, TABLA_SETS, tablaPads,
+  PlayInst, SoundOpt, CAJON_SETS, cajonPads, TABLA_EXTRA, TABLA_GROOVES, TABLA_SETS, tablaPads,
 } from '../audio/sounds'
 import { useVariants } from '../components/Shapes'
 import { useSettings } from '../store'
@@ -19,11 +19,12 @@ import { GuitarBox } from '../ui/diagrams'
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 
 const go = (h: string) => { location.hash = h }
-const INSTS: { id: PlayInst; name: string; desc: string; icon: 'piano' | 'guitar' | 'drums' | 'percussion' | 'tabla' }[] = [
-  { id: 'piano', name: 'Piano', desc: 'Grand piano, scales and maqams', icon: 'piano' },
+const INSTS: { id: PlayInst; name: string; desc: string; icon: 'piano' | 'guitar' | 'drums' | 'percussion' | 'tabla' | 'cajon' }[] = [
+  { id: 'piano', name: 'Piano', desc: 'Grand piano, all chords', icon: 'piano' },
   { id: 'guitar', name: 'Guitar', desc: 'Acoustic, electric and bass', icon: 'guitar' },
-  { id: 'drums', name: 'Drums', desc: 'Room kit, grooves and pads', icon: 'drums' },
-  { id: 'percussion', name: 'Percussion', desc: 'Bongos, shaker, tambourine…', icon: 'percussion' },
+  { id: 'drums', name: 'Drums', desc: 'Room kit, 12 pads', icon: 'drums' },
+  { id: 'percussion', name: 'Percussion', desc: 'Bongos and congas, or cajon', icon: 'percussion' },
+  { id: 'cajon', name: 'Cajon', desc: 'Bass, slap and tone', icon: 'cajon' },
   { id: 'tabla', name: 'Tabla (Darbuka)', desc: 'Egyptian tabla, Arabic rhythms', icon: 'tabla' },
 ]
 
@@ -36,13 +37,14 @@ function soundsFor(inst: PlayInst, kind: GuitarKind): SoundOpt[] {
   if (inst === 'guitar') return GUITAR_SOUNDS[kind]
   if (inst === 'drums') return DRUM_KITS
   if (inst === 'percussion') return PERC_SETS
+  if (inst === 'cajon') return CAJON_SETS
   return TABLA_SETS
 }
-const soundName = (inst: PlayInst, id: string) => [...PIANO_SOUNDS, ...GUITAR_SOUNDS.acoustic, ...GUITAR_SOUNDS.electric, ...GUITAR_SOUNDS.bass, ...DRUM_KITS, ...(inst === 'percussion' ? PERC_SETS : TABLA_SETS)].find((o) => o.id === id)?.name || id
+const soundName = (inst: PlayInst, id: string) => [...PIANO_SOUNDS, ...GUITAR_SOUNDS.acoustic, ...GUITAR_SOUNDS.electric, ...GUITAR_SOUNDS.bass, ...DRUM_KITS, ...(inst === 'percussion' ? PERC_SETS : inst === 'cajon' ? CAJON_SETS : TABLA_SETS)].find((o) => o.id === id)?.name || id
 function padsFor(inst: PlayInst, set: string): Pad[] {
-  return inst === 'drums' ? drumPads(set) : inst === 'percussion' ? percPads(set) : tablaPads(set)
+  return inst === 'drums' ? drumPads(set) : inst === 'percussion' ? percPads(set) : inst === 'cajon' ? cajonPads(set) : tablaPads(set)
 }
-const groovesFor = (inst: PlayInst) => (inst === 'drums' ? DRUM_GROOVES : inst === 'percussion' ? PERC_GROOVES : TABLA_GROOVES)
+const groovesFor = (inst: PlayInst) => (inst === 'drums' ? DRUM_GROOVES : inst === 'percussion' || inst === 'cajon' ? PERC_GROOVES : TABLA_GROOVES)
 
 const SOUND_ICON: Record<string, (p: any) => JSX.Element> = {
   piano: (p) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M8 5v14M12 5v14M16 5v14" /><path d="M6.5 5v8M10.5 5v0M14 5v8M18 5v8" strokeWidth={3} /></svg>,
@@ -106,6 +108,7 @@ export function PlayPage({ inst, sound }: { inst?: string; sound?: string }) {
   const known = INSTS.some((x) => x.id === inst)
   if (!inst || !known) return <PlayHome />
   const i = inst as PlayInst
+  if (i === 'percussion' && !sound) return <PercChoice />
   const ok = soundsFor(i, guitarKindOf(sound || '')).some((o) => o.id === sound)
   if (!sound || !ok) return <OpenDefault inst={i} />
   if (i === 'piano') return <PianoPlay sound={sound} />
@@ -118,11 +121,25 @@ function OpenDefault({ inst }: { inst: PlayInst }) {
   const s = useSettings()
   useEffect(() => {
     const saved = s.playSound?.guitar || ''
-    const id = inst === 'piano' ? 'grand' : inst === 'drums' ? 'kit-room' : inst === 'percussion' ? 'real' : inst === 'tabla' ? 'TB1'
+    const id = inst === 'piano' ? 'grand' : inst === 'drums' ? 'kit-room' : inst === 'percussion' ? 'real' : inst === 'cajon' ? 'CJ1' : inst === 'tabla' ? 'TB1'
       : ['S1', 'X2', 'F4'].includes(saved) ? saved : s.instrument === 'bass' ? 'F4' : 'S1'
     location.replace('#/play/' + inst + '/' + id)
   }, [inst])
   return null
+}
+
+/** Percussion asks first: bongos and congas, or cajon */
+function PercChoice() {
+  return (
+    <div className="n-page pl-home">
+      <div className="n-top"><button className="n-iconbtn" onClick={() => go('#/play')} aria-label={t('Back')}><I.back /></button><h1>{t('Percussion')}</h1></div>
+      <p className="muted" style={{ margin: '0 0 12px' }}>{t('What do you want to play?')}</p>
+      <div className="pl-cards">
+        <button className="pl-card" onClick={() => go('#/play/percussion/real')}><InstIcon inst="percussion" size={64} /><span><b>{t('Bongos and congas')}</b><small>{t('With tambourine and shaker')}</small></span></button>
+        <button className="pl-card" onClick={() => go('#/play/cajon/CJ1')}><InstIcon inst="cajon" size={64} /><span><b>{t('Cajon')}</b><small>{t('Bass, slap and tone')}</small></span></button>
+      </div>
+    </div>
+  )
 }
 
 function PlayHome() {
@@ -132,7 +149,7 @@ function PlayHome() {
       <div className="n-top"><h1>{t('Play')}</h1></div>
       <p className="muted" style={{ margin: '0 0 12px' }}>{t('Pick an instrument. It opens sideways so you have room to play.')}</p>
       <div className="pl-cards">
-        {INSTS.map((x) => (
+        {INSTS.filter((x) => x.id !== 'cajon').map((x) => (
           <button key={x.id} className={'pl-card' + (x.id === 'tabla' ? ' wide' : '')} onClick={() => go('#/play/' + x.id)}>
             <InstIcon inst={x.icon} size={x.id === 'tabla' ? 58 : 64} />
             <span><b>{t(x.name)}{(fav === x.id || (fav === 'bass' && x.id === 'guitar')) && <I.star className="pl-fav" />}</b><small>{t(x.desc)}</small></span>
@@ -144,7 +161,7 @@ function PlayHome() {
 }
 
 // ------------------------------------------------------------------ shared top bar pieces
-function TopBack() { return <button className="pl-tb-back" aria-label={t('Back')} onClick={() => go('#/play')}><I.back /></button> }
+function TopBack() { return <button className="pl-tb-back" aria-label={t('Back')} onClick={() => go(/^#\/play\/(percussion|cajon)\//.test(location.hash) ? '#/play/percussion' : '#/play')}><I.back /></button> }
 function GuitarKindSwitch({ kind }: { kind: GuitarKind }) {
   const s = useSettings()
   return <select className="pl-sel" value={kind} aria-label={t('Guitar')} onChange={(e) => { const id = GUITAR_SOUNDS[e.target.value as GuitarKind][0].id; s.set({ playSound: { ...(s.playSound || {}), guitar: id } }); location.replace('#/play/guitar/' + id) }}>
@@ -401,7 +418,8 @@ function GuitarPlay({ sound }: { sound: string }) {
 const LKEY = (inst: string, set: string) => `chordlab.pads.${inst}.${set}`
 function loadLayout(inst: PlayInst, set: string): Pad[] {
   const def = padsFor(inst, set)
-  try { const v = JSON.parse(localStorage.getItem(LKEY(inst, set)) || 'null'); if (Array.isArray(v) && v.length === def.length) return v } catch { /* ignore */ }
+  // a saved order is used only if it holds exactly today's pads (new or removed pads → default order)
+  try { const v = JSON.parse(localStorage.getItem(LKEY(inst, set)) || 'null'); if (Array.isArray(v) && v.length === def.length && def.every((d) => v.some((x: Pad) => x.key === d.key && x.file === d.file))) return v } catch { /* ignore */ }
   return def
 }
 function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
@@ -429,6 +447,9 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
   }, [groove, pads])
   // Change order: press a pad and drag it — it follows the finger and swaps with the pad it is dropped on.
   // Listens on the whole window, so it works with Android touch (no pointer-capture problems).
+  const [locked, setLocked] = useState(true) // pads can only be moved after unlocking (no accidental moves while playing)
+  const lockedRef = useRef(true); lockedRef.current = locked
+  const [saved, setSaved] = useState(false)
   const ghostOn = useRef(false) // only one pad can be lifted at a time
   // how many fingers are on the screen: a pad only lifts when it is the only finger (playing with several never moves pads)
   const fingers = useRef(0)
@@ -467,7 +488,7 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
     let px = x0, py = y0
     const track = (ev: PointerEvent) => { if (ev.pointerId === pid) { px = ev.clientX; py = ev.clientY } }
     const cancel = (ev?: PointerEvent) => { if (ev && ev.pointerId !== pid) return; clearTimeout(timer); window.removeEventListener('pointermove', track); window.removeEventListener('pointerup', cancel); window.removeEventListener('pointercancel', cancel) }
-    const timer = window.setTimeout(() => { if (ghostOn.current || fingers.current > 1) { cancel(); return } cancel(); startDrag(i, r, x0, y0, px, py, pid) }, 400)
+    const timer = window.setTimeout(() => { if (lockedRef.current || ghostOn.current || fingers.current > 1) { cancel(); return } cancel(); startDrag(i, r, x0, y0, px, py, pid) }, 400)
     window.addEventListener('pointermove', track); window.addEventListener('pointerup', cancel); window.addEventListener('pointercancel', cancel)
   }
   const choices = useMemo(() => {
@@ -481,8 +502,14 @@ function PadsPlay({ inst, set }: { inst: PlayInst; set: string }) {
     <div className="pl-stage">
       <div className="pl-tb">
         <TopBack /><MetroCtl />
+<span className="n-grow" />
+        <span className={'pl-lockhint' + (locked && !saved ? ' off' : '')}>{saved ? t('Positions saved') : locked ? t('Unlock to switch pad positions') : t('Hold a pad and drag it to switch')}</span>
+        {locked
+          ? <button className="pl-pill pl-lock" onClick={() => setLocked(false)} aria-label={t('Unlock to switch pad positions')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></button>
+          : <button className="pl-pill pl-done" onClick={() => { setLocked(true); setSaved(true); window.setTimeout(() => setSaved(false), 1500) }}><I.check />{t('Done')}</button>}
+
       </div>
-      <div className={'pl-pads' + (sounds ? ' arr' : '') + (drag ? ' dragging' : '')}>
+      <div className={'pl-pads' + (pads.length <= 6 ? ' c3' : '') + (sounds ? ' arr' : '') + (drag ? ' dragging' : '')}>
         {pads.map((p, i) => (
           <button key={i} data-i={i} className={'pl-pad' + (lit.has(p.key) ? ' lit' : '') + (drag?.from === i ? ' drag' : '') + (drag && drag.over === i && drag.from !== i ? ' tgt' : '')}
             onPointerDown={(e) => down(i, e)}>

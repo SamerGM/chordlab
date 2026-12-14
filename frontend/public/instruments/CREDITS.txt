@@ -6,7 +6,8 @@ N4 nylon guitar: tonejs-instruments real recording (CC BY 3.0).
 X2 clean amp: Karoryfer "Shinyguitar" archtop pickup (CC0).
 X4 ambient worship: GeneralUser GS jazz guitar with app effects.
 F4 finger bass: Karoryfer real bass recording (CC0).
-Drum kits K1–K7: GeneralUser GS percussion kits.
-Percussion "Real instruments": Versilian Community Sample Library (VCSL), CC0; maracas from Discord SFZ GM bank (CC0).
+Drum kits K1–K7: GeneralUser GS percussion kits. Room kit extras crash2 (splash), tomhm and rim2 (Power-kit side stick) rendered with scripts/render-drum-extras.mjs.
+Percussion "Real instruments": Versilian Community Sample Library (VCSL), CC0 — incl. Cajon (CJ1) and Conga/Quinto/Tumba (CG1); maracas from Discord SFZ GM bank (CC0).
 Percussion "Studio": GeneralUser GS.
+Congas CG2, tambourine TM4 and shaker (cabasa) SH4: Virtuosity Drums by Versilian Studios (CC0); muted low conga and closed tambourine are the same hits stopped short.
 Egyptian tabla (TB1), daf group (DF1), bendir (DF3): 9hamz999/arabic-drums-edu (MIT licence).

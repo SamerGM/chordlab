@@ -1139,3 +1139,11 @@ html, body, #root { max-width: 100%; overflow-x: clip; }
 .pl-metro .lbl { font-size: 13px; color: var(--muted); padding: 0 4px 0 8px; }
 .pl-metro.on .lbl { color: #FFB547; }
 .pl-pill { height: 36px; border-radius: 12px; padding: 0 14px; font-size: 15px; }
+.pl-lock { width: 44px; padding: 0; display: grid; place-items: center; color: var(--muted); }
+.pl-lock svg { width: 20px; height: 20px; }
+.pl-lock.on { color: #FFB547; border-color: #FFB547; }
+.pl-lockhint { font-size: 13px; color: #FFB547; }
+.pl-lockhint.off { color: var(--muted); }
+.pl-done { display: inline-flex; align-items: center; gap: 6px; background: #FFB547; color: #1A1206; border: 0; font-weight: 700; }
+.pl-done svg { width: 18px; height: 18px; }
+.pl-pads.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pl-pads.c3 .pl-pad b { font-size: 20px; }
